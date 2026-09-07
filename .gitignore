@@ -1,0 +1,16 @@
+/.vs/
+/.idea/
+/SimpleGame/x64/
+/docs/index.bleve/
+*.exe
+*.ilk
+*.pdb
+*.obj
+*.log
+*.pch
+*.idb
+*.tlog
+*.lastbuildstate
+*.suo
+*.db
+*.user
