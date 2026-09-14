@@ -32,4 +32,4 @@ IncludeBlocks: Preserve
 FixNamespaceComments: false
 ReflowComments: false
 BreakStringLiterals: false
-LineEnding: CRLF
+LineEnding: LF

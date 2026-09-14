@@ -32,7 +32,7 @@ namespace
         // Flood all walkable sample points in a 3x3 field, including negative chunk seams.
         constexpr int width = 96;
         std::array<bool, width * width> walkable{}, visited{};
-        const auto point = [](int index)
+        const auto point = [width](int index)
         {
             return Vec{-630.f + (index % width) * 20, -630.f + (index / width) * 20};
         };

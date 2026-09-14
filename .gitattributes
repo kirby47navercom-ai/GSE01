@@ -1,0 +1,15 @@
+# Keep project-owned text LF on every platform, independently of core.autocrlf.
+/.gitattributes text eol=lf
+/.gitignore text eol=lf
+/.clang-format text eol=lf
+/SimpleGame/*.cpp text eol=lf
+/SimpleGame/*.h text eol=lf
+/SimpleGame/*.vcxproj text eol=lf
+/SimpleGame/*.vcxproj.filters text eol=lf
+/SimpleGame/Shaders/*.vs text eol=lf
+/SimpleGame/Shaders/*.fs text eol=lf
+/SimpleGame/Assets/*.txt text eol=lf
+/SimpleGame/Assets/*.png -text
+/docs/*.txt text eol=lf
+/docs/*.md text eol=lf
+/scripts/*.ps1 text eol=lf
