@@ -70,6 +70,9 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)..\bin\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
     <ExecutablePath>$(ExecutablePath)</ExecutablePath>
@@ -151,15 +154,26 @@
       <AdditionalLibraryDirectories>.\Dependencies\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>opengl32.lib;windowscodecs.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
   <ItemGroup>
-    <Text Include="ReadMe.txt" />
-  </ItemGroup>
-  <ItemGroup>
+    <ClInclude Include="Game.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Game.cpp" />
+    <ClCompile Include="Farming.cpp" />
+    <ClCompile Include="FarmingTests.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">
@@ -172,8 +186,28 @@
   <ItemGroup>
     <None Include="Shaders\SolidRect.fs" />
     <None Include="Shaders\SolidRect.vs" />
+    <None Include="Shaders\Fullscreen.vs" />
+    <None Include="Shaders\PostFilter.fs" />
+    <None Include="Shaders\PostComposite.fs" />
+    <None Include="Assets\city-backdrop.png" />
+    <None Include="Assets\cyber-building.png" />
+    <None Include="Assets\heroine.png" />
+    <None Include="Assets\ART_PROMPTS.txt" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyPrototypeRuntime" AfterTargets="Build">
+    <ItemGroup>
+      <PrototypeShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
+      <PrototypeArt Include="$(ProjectDir)Assets\heroine.png" />
+      <PrototypeDlls Include="$(ProjectDir)..\x64\$(Configuration)\glew32.dll;$(ProjectDir)..\x64\$(Configuration)\freeglut.dll" Condition="'$(Platform)'=='x64'" />
+      <PrototypeDlls Include="$(ProjectDir)..\$(Configuration)\glew32.dll;$(ProjectDir)..\$(Configuration)\freeglut.dll" Condition="'$(Platform)'=='Win32'" />
+    </ItemGroup>
+    <MakeDir Directories="$(OutDir)Shaders" />
+    <MakeDir Directories="$(OutDir)Assets" />
+    <Copy SourceFiles="@(PrototypeShaders)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PrototypeArt)" DestinationFolder="$(OutDir)Assets" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PrototypeDlls)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

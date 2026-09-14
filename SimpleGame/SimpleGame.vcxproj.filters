@@ -18,9 +18,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <Text Include="ReadMe.txt" />
-  </ItemGroup>
-  <ItemGroup>
+    <ClInclude Include="Game.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="stdafx.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -32,6 +32,15 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Game.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="Farming.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="FarmingTests.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="stdafx.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -48,6 +57,27 @@
     </None>
     <None Include="Shaders\SolidRect.vs">
       <Filter>소스 파일\Shaders</Filter>
+    </None>
+    <None Include="Shaders\Fullscreen.vs">
+      <Filter>소스 파일\Shaders</Filter>
+    </None>
+    <None Include="Shaders\PostFilter.fs">
+      <Filter>소스 파일\Shaders</Filter>
+    </None>
+    <None Include="Shaders\PostComposite.fs">
+      <Filter>소스 파일\Shaders</Filter>
+    </None>
+    <None Include="Assets\city-backdrop.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\cyber-building.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\heroine.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\ART_PROMPTS.txt">
+      <Filter>리소스 파일</Filter>
     </None>
   </ItemGroup>
 </Project>

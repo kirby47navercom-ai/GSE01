@@ -1,0 +1,52 @@
+PROJECT 13 — AI art provenance and prompts
+Date: 2026-09-08
+Method: built-in imagegen (not CLI). No runtime image-generation API or API key.
+These are original environment/character assets generated for this prototype.
+PNG originals are copied without pixel editing into this folder.
+The renderer trims transparent padding in memory and uploads sRGB textures.
+
+Runtime asset: heroine.png only. Background and buildings use the original code-drawn city.
+Environment PNGs are preserved here, but are not loaded or copied to runtime by the build.
+
+Files:
+city-backdrop.png: ARCHIVED / NOT IN USE. 1672 x 941, opaque city panorama.
+  Source: exec-ad053692-35b1-4ce4-b94e-e0a594a422d4.png
+cyber-building.png: ARCHIVED / NOT IN USE. 1287 x 1222, transparent building sprite.
+  Source: exec-f7c333d2-90d1-437e-b309-62ce7cd8098e.png
+heroine.png: 1024 x 1536, transparent adult female character sprite.
+  Source: exec-1d00be84-4b30-49b4-b7c8-9ffc8a5ffec4.png
+  Edited from: exec-4912aa17-b06a-449d-bc38-64d1ace621a8.png
+  The edit with filename exec-c5d2f4af-5274-4e13-ae6e-ab5d8877f2b5.png
+  was rejected because its checkerboard was opaque; it is NOT a runtime asset.
+
+The heroine is an original design, not an existing franchise character.
+One standing frame only; mirroring/bobbing and echo tinting occur in the game.
+Additional animation frames and architectural variants remain future work.
+
+CITY PROMPT
+Use case: stylized-concept
+Asset type: in-game painted background panorama, landscape 16:9
+Primary request: atmospheric cyberpunk city backdrop for PROJECT 13, an original 2.5D RPG about inherited lives.
+Scene: distant dense megacity at rainy blue hour, layered elevated walkways, antenna forests, teal light strips, sparse warm amber windows conveying fragile hope, smoky deep navy towers. The world is oppressive but inhabited.
+Style: premium anime science-fiction RPG environment matte painting, refined architectural detail, crisp silhouettes with atmospheric perspective.
+Composition: wide panorama, distant skyline mainly in the top half, dark quiet haze at bottom for playable geometry to overlap. No big foreground buildings, no people, no UI, no readable text, no logos, no watermark. Original environment. Full opaque background.
+
+BUILDING PROMPT
+Use case: stylized-concept
+Asset type: transparent 2.5D building sprite for an in-game city
+Primary request: one entire cyberpunk neighborhood building, isolated on a genuinely transparent RGBA background.
+Subject: compact three-storey industrial cyberpunk apartment and repair shop, roof vents, teal glowing trim, magenta vertical light panel without letters, amber window-lit entrance, exposed cables, metal shutters, layered panels, lived-in weathered materials.
+Composition: orthographic oblique game view, see broad FRONT facade, narrow RIGHT facade and roof, vertical edges vertical; roof front edge horizontal, side edges recede toward upper left. Whole building fully within canvas, generous transparent margin, footprint bottom centered, no ground slab, no surroundings, no shadow baked outside silhouette.
+Style: richly detailed hand-painted anime sci-fi RPG environment sprite, clear readable silhouette at 240 pixels width. No UI, no words, no symbols from existing franchises, no watermark. Background MUST be true transparency, not a checkerboard drawing.
+
+HEROINE INITIAL PROMPT
+Use case: stylized-concept
+Asset type: full-body transparent playable character sprite, portrait 2:3
+Primary request: original adult female cyberpunk RPG protagonist, about 25 years old, with the polished anime character-design sensibility of a premium HoYoverse-style science-fiction RPG, not an existing character.
+Subject: expressive teal eyes, silver-lavender shoulder-length hair with a longer side braid, mature athletic slender proportions, composed hopeful expression; tailored midnight-navy high-collar techwear jacket with asymmetric coat tails, ivory structural panels, restrained teal luminous seams and small amber memory-device ornament, fitted dark trousers, practical calf boots, fingerless gloves. Stylish, elegant and battle-ready, fully clothed, not sexualized.
+Composition: single entire figure from head through boots, 3/4 view facing screen-right, relaxed combat-ready standing pose, feet planted at the same ground plane, arms clear of body, small sheathed energy blade at hip, clean strong silhouette for 100px-tall game sprite. No cropped feet/hair, no second character or inset portrait.
+Style: high-quality cel-shaded anime game illustration, precise facial design, clean linework, subtle painterly material shading, restrained cool key light and warm rim.
+Constraints: genuinely transparent RGBA background, no floor, no scenery, no text, no labels, no logo, no watermark, no checkerboard drawing. Original costume and identity.
+
+HEROINE FINAL EDIT PROMPT
+Remove the background from this image. Keep only the same full-body woman, including her hair, clothes and boots, as an isolated clean game sprite. Background: transparent. Output format: PNG with alpha channel. No ambient glow around her. Preserve the character artwork.

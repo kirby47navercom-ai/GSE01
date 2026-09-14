@@ -1,5 +1,6 @@
 /.vs/
 /.idea/
+/bin/
 /SimpleGame/x64/
 /docs/index.bleve/
 *.exe
