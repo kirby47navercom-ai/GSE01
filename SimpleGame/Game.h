@@ -1,4 +1,5 @@
 #pragma once
+#include "Math.h"
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -7,28 +8,6 @@
 #include <string>
 #include <vector>
 
-struct Vec
-{
-    float x = 0, y = 0;
-
-    Vec operator+(Vec b) const
-    {
-        return {x + b.x, y + b.y};
-    }
-
-    Vec operator-(Vec b) const
-    {
-        return {x - b.x, y - b.y};
-    }
-
-    Vec operator*(float s) const
-    {
-        return {x * s, y * s};
-    }
-};
-
-float Length(Vec v);
-Vec Unit(Vec v);
 using Cell = std::pair<int, int>;
 constexpr float ChunkSize = 640.f;
 constexpr float ShotRange = 320.f;
@@ -115,6 +94,7 @@ struct Drop
     DropKind kind = DropKind::Soul;
     int amount = 15;
     float remaining = 120;
+    uint64_t actorId = 0; // Runtime-only scene identity; assigned lazily, never serialized.
 };
 
 struct Projectile
@@ -122,6 +102,7 @@ struct Projectile
     Vec pos, direction;
     float remaining = ShotRange;
     int damage = 24;
+    uint64_t actorId = 0;
 };
 
 struct Chunk
@@ -170,6 +151,7 @@ public:
     void AddExperience(int amount);
     void RefreshStats();
     uint32_t seed = 13092026;
+    uint64_t nextActorId = 1; // Runtime only, independent of the save format.
     Life player;
     std::map<Cell, Chunk> chunks;
     std::vector<Cell> active;

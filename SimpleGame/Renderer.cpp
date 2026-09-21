@@ -246,11 +246,14 @@ void Renderer::PostPass(GLuint destination, GLuint source, int mode, float dx, f
     glBindTexture(GL_TEXTURE_2D, source);
     glBindVertexArray(postVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    ++stats.postCalls;
+    ++stats.triangles;
 }
 
 void Renderer::EndScene()
 {
     Flush();
+    uiPass = true;
     if (!scenePass)
     {
         return;
@@ -293,6 +296,8 @@ void Renderer::EndScene()
     glBindTexture(GL_TEXTURE_2D, blurTexture[0]);
     glBindVertexArray(postVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    ++stats.postCalls;
+    ++stats.triangles;
     glActiveTexture(GL_TEXTURE0);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -413,8 +418,13 @@ bool Renderer::CheckMeshes()
     Image({texture, 2, 1}, 240, 20, 40, 40);
     Image({texture, 2, 1}, 290, 20, 40, 40, {1, 1, 1, 1}, true);
     DrawTexture(texture, 1, 340, 20, 40, 40, {0, 1, 0, 1}, false, 0);
+    SetOrigin({500, 100});
+    Rect(0, 0, 20, 20, {0, 1, 0, 1});
+    Image({texture, 2, 1}, 30, 0, 40, 20);
+    SetOrigin({0, 0});
     const bool textures = pixel(245, 30, 1, 0, 0) && pixel(275, 30, 0, 0, 1) && pixel(295, 30, 0, 0, 1)
-                          && pixel(325, 30, 1, 0, 0) && pixel(345, 30, 0, 1, 0) && pixel(375, 30, 0, 0, 0);
+                          && pixel(325, 30, 1, 0, 0) && pixel(345, 30, 0, 1, 0) && pixel(375, 30, 0, 0, 0)
+                          && pixel(505, 105, 0, 1, 0) && pixel(535, 105, 1, 0, 0) && pixel(565, 105, 0, 0, 1);
     glDeleteTextures(1, &texture);
     EndScene();
 
@@ -439,6 +449,22 @@ bool Renderer::CheckMeshes()
                  && bytes == mesh.count * sizeof(Point) && usage == GL_STATIC_DRAW;
     }
     EndScene();
+    // Verify actual submissions, reset, batching and phase split without HDR.
+    post.enabled = false;
+    Begin({0, 0, 0, 1});
+    Rect(0, 0, 10, 10, {1, 1, 1, 1});
+    EndScene();
+    Rect(0, 0, 10, 10, {1, 1, 1, 1});
+    Flush();
+    bool counters = stats.worldCalls == 1 && stats.uiCalls == 1 && stats.postCalls == 0 && stats.DrawCalls() == 2
+                    && stats.instances == 3 && stats.triangles == 6 && stats.uploadBytes == 3 * sizeof(Instance);
+    post.enabled = true;
+    post.bloom = true;
+    post.edgeBlur = true;
+    Begin({0, 0, 0, 1});
+    EndScene();
+    counters = counters && stats.worldCalls == 1 && stats.uiCalls == 0 && stats.postCalls == (postReady ? 11u : 0u)
+               && stats.instances == 1;
     const GLenum error = glGetError();
     post = saved;
     viewportX = savedViewport[0];
@@ -446,10 +472,10 @@ bool Renderer::CheckMeshes()
     viewportW = savedViewport[2];
     viewportH = savedViewport[3];
     glViewport(viewportX, viewportY, viewportW, viewportH);
-    const bool passed = geometry && textures && reused && error == GL_NO_ERROR;
+    const bool passed = geometry && textures && reused && counters && error == GL_NO_ERROR;
     std::cout << "Mesh check " << (passed ? "PASS" : "FAILED") << ": geometry/order/emission=" << geometry
-              << ", texture/flip/mask=" << textures << ", cache/batch/resize=" << reused << ", GL error=" << error
-              << "\n";
+              << ", texture/flip/mask=" << textures << ", cache/batch/resize=" << reused
+              << ", render counters=" << counters << ", GL error=" << error << "\n";
     return passed;
 }
 
@@ -612,6 +638,9 @@ void Renderer::Resize(int width, int height)
 
 void Renderer::Begin(Color background)
 {
+    stats = {};
+    uiPass = false;
+    drawOrigin = {0, 0};
     instances.clear();
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_FRAMEBUFFER_SRGB); // The presentation shader performs the single output encoding.
@@ -660,11 +689,20 @@ void Renderer::DrawInstances(int mode, GLuint texture, float emission)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture);
     glDrawArraysInstanced(GL_TRIANGLES, 0, mesh.count, static_cast<GLsizei>(instances.size()));
+    ++(uiPass ? stats.uiCalls : stats.worldCalls);
+    stats.instances += instances.size();
+    stats.triangles += static_cast<size_t>(mesh.count / 3) * instances.size();
+    stats.uploadBytes += instances.size() * sizeof(Instance);
     instances.clear();
 }
 
 void Renderer::QueueMesh(MeshKind kind, Point a, Point b, Point c, Point d, Color color)
 {
+    for (Point* point : {&a, &b, &c, &d})
+    {
+        point->x += drawOrigin.x;
+        point->y += drawOrigin.y;
+    }
     // Preserve painter's order: batch only consecutive uses of the same cached mesh.
     if (batchMesh != kind || instances.size() >= 4096)
     {
@@ -817,7 +855,15 @@ void Renderer::DrawTexture(
     GLuint texture, int mode, float x, float y, float w, float h, Color color, bool flip, float emission)
 {
     Flush();
+    x += drawOrigin.x;
+    y += drawOrigin.y;
     batchMesh = MeshKind::Quad;
     instances.push_back({{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}, color, flip ? 1.f : 0.f});
     DrawInstances(mode, texture, emission);
+}
+
+void Renderer::SetOrigin(Point origin)
+{
+    // Queued instances already contain their translated corners.
+    drawOrigin = origin;
 }

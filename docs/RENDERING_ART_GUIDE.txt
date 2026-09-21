@@ -4,6 +4,9 @@ PROJECT 13 — HDR 후처리 및 AI 원화 확장
 
 1. 이번 변경의 범위
 
+2026-09-21: 화면 오브젝트는 Actor/SceneGraph로 이전했다. 구조와 검사는 ACTOR_SCENE_GRAPH.md 참고.
+Renderer의 GPU 캐시·셰이더·후처리는 유지하고, 월드/UI 그리기 호출을 scene graph에서 수행한다.
+
 이 문서는 그래픽 확장 범위를 설명한다. 이후 추가된 레벨 1의 전투·성장·보스·v2 저장은
 docs/LEVEL1_TEST_GUIDE.txt를 참고한다. 그래픽 설정 자체는 게임 규칙을 바꾸지 않는다.
 별도 콘셉트 화면이 아니라 실제 DrawWorld 결과를 텍스처에 렌더링하고 후처리한다.

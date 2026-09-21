@@ -10,13 +10,20 @@ PROJECT 13 — 플레이어블 프로토타입 테스트 안내
 기획서와 원래 제공된 라이브러리, 기존 빌드 산출물은 삭제하지 않았다.
 
 새 코드의 주요 파일:
-- SimpleGame/Game.h 및 Game.cpp: 월드·전투·유산·상호작용·저장 로직
+- SimpleGame/Game.h 및 Game.cpp: 월드·전투·유산·상호작용 규칙
+- SimpleGame/Actor.h/.cpp 및 SceneGraph.h/.cpp: 화면 오브젝트와 계층·수명·그리기 순서
+- SimpleGame/GameScene.h/.cpp: 모델과 Actor 동기화, 월드/UI 패스 연결
+- SimpleGame/WorldActors.h/.cpp 및 UIActors.h/.cpp: 월드·UI Actor 구현
+- SimpleGame/GamePersistence.cpp 및 GameTests.cpp: 저장·복원 및 기존 CPU 검사 분리
 - SimpleGame/Farming.cpp: 자동 조준·발사체·경험치·드랍·보스 로직
 - SimpleGame/FarmingTests.cpp: 사용자가 --self-test로 실행하는 레벨 1 로직 검사
-- SimpleGame/SimpleGame.cpp: 화면·HUD·선택 창·입력·고정 업데이트 연결
+- SimpleGame/SimpleGame.cpp: 창·입력·고정 업데이트 연결
 - SimpleGame/Renderer.h 및 Renderer.cpp: 도형·한국어·PNG·HDR 장면·후처리·리사이즈
 - SimpleGame/Shaders/: 도형·글꼴·원화와 HDR 블룸·비넷·가장자리 흐림 셰이더
 - SimpleGame/Assets/: AI 주인공 PNG, 보관용 도시·건물 PNG 및 생성 프롬프트
+
+2026-09-21 Actor/scene graph 리팩터링 상세: docs/ACTOR_SCENE_GRAPH.md.
+화면 오브젝트 생성·렌더링은 scene graph를 거치며, 기존 게임 규칙과 v2 저장 형식은 유지한다.
 
 2. 사용자가 빌드하고 실행하는 방법
 

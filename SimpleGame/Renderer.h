@@ -29,6 +29,17 @@ struct Sprite
     int width = 0, height = 0;
 };
 
+struct RenderStats
+{
+    size_t worldCalls = 0, postCalls = 0, uiCalls = 0;
+    size_t instances = 0, triangles = 0, uploadBytes = 0;
+
+    size_t DrawCalls() const
+    {
+        return worldCalls + postCalls + uiCalls;
+    }
+};
+
 // Logical canvas: 1280 x 720, top-left origin, letterboxed on resize.
 class Renderer
 {
@@ -46,6 +57,11 @@ public:
     void Resize(int width, int height);
     void Begin(Color background);
     void EndScene();
+
+    const RenderStats& Stats() const
+    {
+        return stats;
+    }
 
     bool PostReady() const
     {
@@ -65,6 +81,7 @@ public:
         bool flip = false,
         float emission = 0);
     void Flush();
+    void SetOrigin(Point origin);
     void Rect(float x, float y, float w, float h, Color color);
     void Quad(Point a, Point b, Point c, Point d, Color color);
     void Line(Point a, Point b, float width, Color color);
@@ -108,6 +125,7 @@ private:
     std::array<Mesh, 2> meshes;
     std::vector<Instance> instances;
     MeshKind batchMesh = MeshKind::Quad;
+    Point drawOrigin{0, 0};
     std::map<std::tuple<int, int, std::wstring>, TextImage> textCache;
     std::map<std::filesystem::path, Sprite> sprites;
     GLuint program = 0, instanceVbo = 0;
@@ -117,5 +135,7 @@ private:
     GLuint sceneFbo = 0, sceneTexture = 0, bloomFbo[2] = {}, bloomTexture[2] = {};
     GLuint blurFbo[2] = {}, blurTexture[2] = {};
     bool scenePass = false, postReady = false;
+    bool uiPass = false;
+    RenderStats stats;
     int viewportX = 0, viewportY = 0, viewportW = 1280, viewportH = 720;
 };
