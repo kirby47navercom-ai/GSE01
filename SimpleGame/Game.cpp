@@ -31,16 +31,12 @@ const wchar_t* RoleName(Role r)
     return names[static_cast<int>(r)];
 }
 
-std::array<Obstacle, 2> Buildings(Cell c, uint32_t seed)
+std::array<Obstacle, 4> Buildings(Cell c, uint32_t seed)
 {
     const Vec base{c.first * ChunkSize, c.second * ChunkSize};
-    if (c == Cell{0, 0})
-    {
-        return {{{base + Vec{190, 190}, 210, 150, 110}, {base + Vec{490, 155}, 140, 100, 172}}};
-    }
     // Buildings stay inside disjoint plots, with a continuous perimeter and cross-street.
     // Even after adding the character's 12-unit collision radius, no plot can seal a road.
-    std::array<Obstacle, 2> buildings;
+    std::array<Obstacle, 4> buildings{};
     for (int i = 0; i < 2; ++i)
     {
         const uint32_t h = CellHash(c, seed + static_cast<uint32_t>(i) * 7919u);
@@ -49,6 +45,17 @@ std::array<Obstacle, 2> Buildings(Cell c, uint32_t seed)
         const float x = (i == 0 ? 165.f : 490.f) + static_cast<float>((h >> 16) % 21) - 10.f;
         const float y = 140.f + (h >> 21) % 51;
         buildings[i] = {base + Vec{x, y}, width, depth, 100.f + (h >> 5) % 121};
+    }
+    if (c == Cell{0, 0})
+    {
+        buildings[0] = {base + Vec{190, 190}, 210, 150, 110};
+        buildings[1] = {base + Vec{490, 155}, 140, 100, 172};
+    }
+    if (VillageAt(base + Vec{320, 420}) >= 0)
+    {
+        // Leave the 420 avenue and the 350 north/south lane continuous through every town.
+        buildings[2] = {base + Vec{165, 600}, 150, 40, 86};
+        buildings[3] = {base + Vec{490, 600}, 150, 40, 86};
     }
     return buildings;
 }
@@ -62,7 +69,7 @@ Chunk GenerateChunk(Cell c, uint32_t seed)
     const float offset = static_cast<float>(chunk.hash % 41) - 20;
     chunk.enemies[0].pos = base + Vec{360 + offset, 390};
     chunk.enemies[1].pos = base + Vec{490 - offset, 500 + offset};
-    if (c == Cell{0, 0})
+    if (VillageAt(base + Vec{320, 420}) >= 0)
     {
         for (auto& e : chunk.enemies)
         {
@@ -77,6 +84,7 @@ Game::Game(uint32_t worldSeed) : seed(worldSeed)
     boss.pos = BossSpawn;
     boss.hp = 0;
     Nearby();
+    InitResidents();
     Notice(L"LEVEL 1 / 오른쪽 청록 보급 상자를 E로 열고, 떨어진 아이템에 다가가세요.");
 }
 
@@ -129,6 +137,10 @@ bool Game::Blocked(Vec p) const
         {
             for (const auto& b : Buildings({c.first + x, c.second + y}, seed))
             {
+                if (b.w <= 0)
+                {
+                    continue;
+                }
                 if (std::abs(p.x - b.center.x) < b.w * .5f + 12 && std::abs(p.y - b.center.y) < b.d * .5f + 12)
                 {
                     return true;
@@ -160,6 +172,14 @@ void Game::Move(Vec& pos, Vec delta)
 
 void Game::Hit(Enemy& e, int damage, bool playerCredit)
 {
+    for (auto& npc : residents)
+    {
+        if (&npc.body == &e)
+        {
+            HurtResident(npc, damage, nullptr, playerCredit);
+            return;
+        }
+    }
     if (e.hp <= 0)
     {
         return;
@@ -178,7 +198,8 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
             SpawnDrop(e.pos + Vec{24, 0}, DropKind::Weapon, 2);
             panel = Panel::LevelComplete;
             ClearInput();
-            Notice(L"LEVEL 1 완료 / 폐기장 감시자 격파 / 희망 +1 · 파편 +8 · 보스 전리품");
+            Notice(L"LEVEL 1 완료 / 꿈의 문지기 격파 / 희망 +1 · 파편 +8 · 보스 전리품");
+            WorldEvent(L"플레이어 꿈의 문지기 격파 / 레벨 1 완료", IncidentKind::Hunt, -1);
             return;
         }
         e.respawn = 18.f;
@@ -190,9 +211,11 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
             fought = true;
             player.mood = Mood::Anger;
             SpawnDrop(e.pos, DropKind::Soul, 15);
+            cargo = (std::min)(100, cargo + 1);
             const DropKind bonus = static_cast<DropKind>(1 + (farmKills - 1) % 3);
             SpawnDrop(e.pos + Vec{24, 0}, bonus, bonus == DropKind::Heal ? 30 : 1);
-            Notice(L"드론 격파 / 파편 +2 / 영혼석과 " + std::wstring(DropName(bonus)) + L" 드랍");
+            Notice(L"꿈짐승 격파 / 파편 +2 · 꿈결 +1 / 영혼석과 " + std::wstring(DropName(bonus)) + L" 드랍");
+            WorldEvent(L"플레이어 꿈짐승 격파 / 꿈결 +1", IncidentKind::Hunt, -1, 0, VillageAt(player.pos));
         }
     }
 }
@@ -225,6 +248,11 @@ void Game::Update(float dt)
         return;
     }
     clock += dt;
+    UpdateResidents(dt);
+    if (panel != Panel::None)
+    {
+        return;
+    }
     messageTime = (std::max)(0.f, messageTime - dt);
     const auto tick = [dt](float& t)
     {
@@ -281,7 +309,7 @@ void Game::Update(float dt)
             auto& e = enemies[index];
             if (e.hp <= 0)
             {
-                if (cell != Cell{0, 0})
+                if (!InTown(e.pos))
                 {
                     tick(e.respawn);
                     const Enemy spawn = GenerateChunk(cell, seed).enemies[index];
@@ -303,7 +331,7 @@ void Game::Update(float dt)
                 if (e.windup <= 0)
                 {
                     e.cooldown = 1.15f;
-                    if (Length(player.pos - e.aim) < 76 && invulnerable <= 0)
+                    if (Length(player.pos - e.aim) < 76 && invulnerable <= 0 && !InTown(player.pos))
                     {
                         player.hp -= 18;
                         invulnerable = .55f;
@@ -317,7 +345,7 @@ void Game::Update(float dt)
                     }
                 }
             }
-            else if (distance < 280 && CellAt(player.pos) != Cell{0, 0})
+            else if (distance < 280 && !InTown(player.pos))
             {
                 if (distance > 67)
                 {
@@ -439,7 +467,7 @@ std::wstring Game::Prompt() const
     case 1:
         return L"E  등가교환 단말";
     case 2:
-        return rescued ? L"E  시민과 이야기" : L"E  시민 구조 / 파편 2개";
+        return std::wstring(L"E  ") + StoryCitizenName + (rescued ? L"와 이야기" : L" 구조 / 파편 2개");
     case 3:
     case 4:
         return L"E  보급 상자 열기 / 드랍에 다가가 자동 습득";
@@ -516,7 +544,7 @@ std::wstring Game::EchoDialogue(const Echo& e) const
     }
     else if (e.role == Role::Hunter)
     {
-        memory = L"공격을 피하고 맞받아치던 몸이 기억나. 드론은 내가 맡을게.";
+        memory = L"공격을 피하고 맞받아치던 몸이 기억나. 꿈짐승은 내가 맡을게.";
     }
     else
     {
@@ -527,6 +555,11 @@ std::wstring Game::EchoDialogue(const Echo& e) const
 
 void Game::Die()
 {
+    WorldEvent(L"삶 " + std::to_wstring(player.id) + L" 사망 / 전승 NPC 생성",
+        IncidentKind::Death,
+        -1,
+        player.id,
+        VillageAt(player.pos));
     Echo e;
     e.memory = player;
     e.memory.hp = 0;
@@ -537,6 +570,8 @@ void Game::Die()
     Life next;
     next.id = player.id + 1;
     player = next;
+    cargo = 0;
+    pkMode = false;
     camera = player.pos;
     dream = false;
     projectiles.clear();
@@ -615,7 +650,8 @@ void Game::Choose(int choice)
     }
     else if (panel == Panel::Citizen && choice == 2)
     {
-        Notice(L"시민: 단말 남동쪽의 빈 표식, T로 꿈에 들어가면 열세 번째 기록이 보일 거야.");
+        Notice(
+            std::wstring(StoryCitizenName) + L": 단말 남동쪽의 빈 표식, T로 꿈에 들어가면 열세 번째 기록이 보일 거야.");
     }
     panel = Panel::None;
     ClearInput();
@@ -711,6 +747,18 @@ void Game::Press(unsigned char input)
     {
         Interact();
     }
+    if (key == 'n')
+    {
+        showSociety = !showSociety;
+    }
+    if (showSociety && (key == '[' || key == ']'))
+    {
+        societyPage = std::clamp(societyPage + (key == ']' ? 1 : -1), 0, 4);
+    }
+    if (key == 'p' || key == 'b' || key == 'v' || key == 'g' || key == 'z' || key == 'x' || key == 'i')
+    {
+        DreamAction(key);
+    }
     if (key == 'r')
     {
         autoFire = !autoFire;
@@ -721,8 +769,8 @@ void Game::Press(unsigned char input)
     {
         dream = !dream;
         player.mood = Mood::Wonder;
-        Notice(dream ? L"꿈 접속 / 전투 위험은 계속됩니다. 숨겨진 XIII 표식을 찾아보세요."
-                     : L"현실 복귀 / 발견한 기억은 남습니다.");
+        Notice(dream ? L"꿈의 이면 / 숨겨진 XIII 표식과 기억을 찾아보세요."
+                     : L"꿈의 표면 / 몽유 마을로 돌아왔습니다. 현실은 아직 멀리 있습니다.");
     }
     if (key == 'k')
     {
@@ -742,13 +790,13 @@ std::wstring Game::Objective() const
     {
         if (bossAwake)
         {
-            return L"LEVEL 1 / 동쪽 (1,0) 폐기장 감시자 처치 / 붉은 원 밖으로 회피";
+            return L"LEVEL 1 / 동쪽 (1,0) 꿈의 문지기 처치 / 붉은 원 밖으로 회피";
         }
         if (!(chunks.at({0, 0}).flags & 1) && learnedDrops == 0)
         {
             return L"LEVEL 1 / 오른쪽 청록 상자에서 E / 드랍 수집을 익혀보세요";
         }
-        return L"LEVEL 1 / 드론 " + std::to_wstring((std::min)(6, farmKills)) + L"/6 · Lv."
+        return L"LEVEL 1 / 꿈짐승 " + std::to_wstring((std::min)(6, farmKills)) + L"/6 · Lv."
                + std::to_wstring(player.level) + L"/3 · 4종 수집 → 보스";
     }
     if (!rescued)
@@ -761,7 +809,7 @@ std::wstring Game::Objective() const
     }
     if (!fought)
     {
-        return L"03  대피소 바깥으로 나가 감시 드론을 격파하세요.";
+        return L"03  마을 바깥으로 나가 꿈짐승을 격파하세요.";
     }
     if (echoes.empty())
     {

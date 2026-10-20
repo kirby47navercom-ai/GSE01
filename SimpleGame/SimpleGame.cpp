@@ -7,14 +7,20 @@ This program is distributed WITHOUT ANY WARRANTY.
 #include "Renderer.h"
 #include "Game.h"
 #include "GameScene.h"
+#include "Monitoring.h"
+#include "GltfAsset.h"
 #include "Dependencies/freeglut.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
+#include <iomanip>
+#include <locale>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <windows.h>
+#include <shellapi.h>
 
 namespace
 {
@@ -27,31 +33,94 @@ namespace
     HWND nativeWindow = nullptr;
     auto lastTime = std::chrono::steady_clock::now();
     double accumulator = 0;
+    std::ofstream profileLog;
+    std::ofstream societyLog;
+    Monitoring monitoring;
+    float lastSocietyLog = -1;
+    bool consoleFrameLog = true;
+    double previousLogMs = 0;
+    uint64_t frameNumber = 0;
+    double lastFrameMs = 0, lastDrawMs = 0;
+    auto lastRender = std::chrono::steady_clock::now();
+    int windowWidth = 1280, windowHeight = 720;
+
+    HANDLE logConsole = INVALID_HANDLE_VALUE;
+
+    bool WriteLog(const std::wstring& message)
+    {
+        if (logConsole == INVALID_HANDLE_VALUE)
+        {
+            OutputDebugStringW(message.c_str());
+            return false;
+        }
+        size_t offset = 0;
+        while (offset < message.size())
+        {
+            DWORD written = 0;
+            const DWORD count = static_cast<DWORD>(std::min<size_t>(message.size() - offset, 16384));
+            if (!WriteConsoleW(logConsole, message.data() + offset, count, &written, nullptr) || !written)
+            {
+                OutputDebugStringW(message.c_str());
+                return false;
+            }
+            offset += written;
+        }
+        return true;
+    }
 
     bool OpenLogConsole()
     {
-        if (!GetConsoleWindow() && !AllocConsole())
+        if (logConsole != INVALID_HANDLE_VALUE)
         {
-            MessageBoxW(nullptr, L"로그 콘솔을 생성하지 못했어.", L"PROJECT 13", MB_OK | MB_ICONWARNING);
+            return true;
+        }
+        // Own the native sink: CRT stdout/stderr may be invalid under an IDE or detached launch.
+        FreeConsole();
+        if (!AllocConsole())
+        {
+            OutputDebugStringW(L"[Render] AllocConsole failed; CSV logging remains available.\n");
             return false;
         }
         FILE* output = nullptr;
         FILE* errors = nullptr;
         const errno_t outputResult = freopen_s(&output, "CONOUT$", "w", stdout);
         const errno_t errorResult = freopen_s(&errors, "CONOUT$", "w", stderr);
-        if (outputResult || errorResult)
+        // Open AFTER CRT rebinding, which can close stale inherited native handles.
+        logConsole = CreateFileW(L"CONOUT$",
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            nullptr,
+            OPEN_EXISTING,
+            0,
+            nullptr);
+        if (logConsole == INVALID_HANDLE_VALUE)
         {
-            MessageBoxW(nullptr, L"콘솔 출력 스트림을 연결하지 못했어.", L"PROJECT 13", MB_OK | MB_ICONWARNING);
+            OutputDebugStringW(L"[Render] Cannot open CONOUT$; CSV logging remains available.\n");
             return false;
         }
+        SetStdHandle(STD_OUTPUT_HANDLE, logConsole);
+        SetStdHandle(STD_ERROR_HANDLE, logConsole);
         std::cout.clear();
         std::wcout.clear();
         std::cerr.clear();
         std::wcerr.clear();
         SetConsoleTitleW(L"PROJECT 13 | Render profiling");
-        ShowWindow(GetConsoleWindow(), SW_SHOW);
-        std::wcout << L"[Render] Console ready. Per-frame draw calls and FPS follow.\n" << std::flush;
-        return true;
+        const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+        DWORD inputMode = 0;
+        if (GetConsoleMode(input, &inputMode))
+        {
+            // Selecting console text must not suspend synchronous per-frame logging and the game thread.
+            SetConsoleMode(input, (inputMode | ENABLE_EXTENDED_FLAGS) & ~ENABLE_QUICK_EDIT_MODE);
+        }
+        if (const HWND consoleWindow = GetConsoleWindow())
+        {
+            ShowWindow(consoleWindow, SW_SHOW);
+        }
+        if (outputResult || errorResult)
+        {
+            WriteLog(L"[Render] CRT stream unavailable; native console sink remains active.\r\n");
+        }
+        return WriteLog(L"[Render] Console ready. Per-frame draw calls and FPS follow.\r\n");
     }
 
     void Display()
@@ -64,11 +133,15 @@ namespace
         static auto previous = start;
         static double elapsed = 0, renderElapsed = 0;
         static unsigned frames = 0;
-        static uint64_t frameNumber = 0;
         const double interval = std::chrono::duration<double>(start - previous).count();
         previous = start;
         scene->Draw();
         glutSwapBuffers();
+        const double drawMs =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        lastFrameMs = interval * 1000;
+        lastDrawMs = drawMs;
+        lastRender = std::chrono::steady_clock::now();
         // Include swap/vsync wait, but do not claim this is GPU execution time.
         if (interval > 0)
         {
@@ -96,11 +169,67 @@ namespace
             renderElapsed = 0;
             frames = 0;
         }
-        // Log every completed frame, including UI/post draws. Avoid forced per-line flushing.
+        // Write directly: locale conversion failures on another stream must not silence frame logs.
         const auto& stats = renderer->Stats();
-        std::wcout << L"[Render] frame=" << ++frameNumber << L" draw_calls=" << stats.DrawCalls() << L" world="
-                   << stats.worldCalls << L" post=" << stats.postCalls << L" ui=" << stats.uiCalls << L" fps="
-                   << (interval > 0 ? std::to_wstring(1.0 / interval) : L"N/A") << L'\n';
+        ++frameNumber;
+        const auto logStart = std::chrono::steady_clock::now();
+        if (societyLog.is_open()
+            && (lastSocietyLog < 0 || game.societyTime < lastSocietyLog || game.societyTime - lastSocietyLog >= 1))
+        {
+            lastSocietyLog = game.societyTime;
+            for (const auto& npc : game.residents)
+            {
+                societyLog << frameNumber << ',' << game.societyTime << ',' << npc.id << ','
+                           << static_cast<int>(npc.job) << ',' << static_cast<int>(npc.intent) << ',' << npc.body.pos.x
+                           << ',' << npc.body.pos.y << ',' << npc.body.hp << ',' << npc.maxHp << ',' << npc.wealth
+                           << ',' << npc.goods << ',' << npc.insight << ',' << npc.raidWeight << ',' << npc.hostility
+                           << ',' << game.dreamEnding << ',' << game.societyEvents << '\n';
+            }
+            societyLog.flush();
+            if (!societyLog)
+            {
+                WriteLog(L"[Society] Log write failed.\r\n");
+                societyLog.close();
+            }
+        }
+        if (consoleFrameLog)
+        {
+            WriteLog(L"[Render] frame=" + std::to_wstring(frameNumber) + L" draw_calls="
+                     + std::to_wstring(stats.DrawCalls()) + L" world=" + std::to_wstring(stats.worldCalls) + L" post="
+                     + std::to_wstring(stats.postCalls) + L" ui=" + std::to_wstring(stats.uiCalls) + L" fps="
+                     + (interval > 0 ? std::to_wstring(1.0 / interval) : L"N/A") + L" shadow="
+                     + std::to_wstring(stats.shadowCalls) + L"\r\n");
+        }
+        if (profileLog.is_open())
+        {
+            profileLog << frameNumber << ',' << interval * 1000 << ',';
+            if (interval > 0)
+            {
+                profileLog << 1.0 / interval;
+            }
+            profileLog << ',' << drawMs << ',' << previousLogMs << ',' << stats.DrawCalls() << ',' << stats.worldCalls
+                       << ',' << stats.postCalls << ',' << stats.uiCalls << ',' << stats.instances << ','
+                       << stats.triangles << ',' << stats.uploadBytes << ',' << stats.maxBatch << ','
+                       << stats.materialBreaks << ',' << stats.capacityBreaks << ',' << stats.explicitFlushes << ','
+                       << stats.immediateFlushes << ',' << stats.textHits << ',' << stats.textMisses << ','
+                       << stats.textEvictions << ',' << stats.meshCreates << ',' << renderer->batching << ','
+                       << consoleFrameLog << ',' << renderer->post.enabled << ',' << renderer->post.bloom << ','
+                       << renderer->post.edgeBlur << ',' << static_cast<int>(game.panel) << ',' << game.player.pos.x
+                       << ',' << game.player.pos.y << ',' << game.active.size() << ',' << sceneContext.showDebugStats
+                       << ',' << game.seed << ',' << windowWidth << ',' << windowHeight << ','
+                       << sceneContext.useCharacterArt << ',' << renderer->post.exposure << ',' << stats.shadowCalls
+                       << '\n';
+            if (frameNumber % 120 == 0)
+            {
+                profileLog.flush();
+            }
+            if (!profileLog)
+            {
+                WriteLog(L"[Profile] File write failed; console logging remains available.\r\n");
+                profileLog.close();
+            }
+        }
+        previousLogMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - logStart).count();
     }
 
     void Timer(int)
@@ -109,10 +238,10 @@ namespace
         {
             return;
         }
-        if (nativeWindow && GetForegroundWindow() != nativeWindow && game.panel == Panel::None)
+        const bool focused = nativeWindow && GetForegroundWindow() == nativeWindow;
+        if (!focused)
         {
             game.ClearInput();
-            game.panel = Panel::Pause;
         }
         const auto now = std::chrono::steady_clock::now();
         accumulator += (std::min)(.1, std::chrono::duration<double>(now - lastTime).count());
@@ -121,6 +250,13 @@ namespace
         {
             scene->Update(1.f / 60);
             accumulator -= 1.0 / 60;
+        }
+        // Visibility may suppress Display; simulation and JSON publication must not depend on it.
+        const auto& stats = renderer->Stats();
+        const double renderAgeMs = std::chrono::duration<double, std::milli>(now - lastRender).count();
+        if (!monitoring.Publish(game, stats, frameNumber, lastFrameMs, lastDrawMs, renderAgeMs, focused))
+        {
+            WriteLog(L"[Monitor] JSON export failed; check Logs permissions and disk space.\r\n");
         }
         glutPostRedisplay();
         glutTimerFunc(8, Timer, 0);
@@ -167,10 +303,6 @@ namespace
             {
                 sceneContext.showPostSettings = !sceneContext.showPostSettings;
             }
-            if (key == GLUT_KEY_F7)
-            {
-                sceneContext.useCharacterArt = !sceneContext.useCharacterArt;
-            }
             if (key == GLUT_KEY_F8)
             {
                 post = PostSettings{};
@@ -179,6 +311,17 @@ namespace
             if (key == GLUT_KEY_F10)
             {
                 sceneContext.showDebugStats = !sceneContext.showDebugStats;
+            }
+            if (key == GLUT_KEY_F11)
+            {
+                renderer->batching = !renderer->batching;
+                WriteLog(renderer->batching ? L"[Profile] batching ON\r\n" : L"[Profile] immediate submission ON\r\n");
+            }
+            if (key == GLUT_KEY_F12)
+            {
+                consoleFrameLog = !consoleFrameLog;
+                WriteLog(consoleFrameLog ? L"[Profile] console frames ON\r\n"
+                                         : L"[Profile] console frames OFF; file logging continues\r\n");
             }
             if ((key >= GLUT_KEY_F1 && key <= GLUT_KEY_F4) || key == GLUT_KEY_F7 || key == GLUT_KEY_F8)
             {
@@ -199,6 +342,8 @@ namespace
 
     void Resize(int w, int h)
     {
+        windowWidth = w;
+        windowHeight = h;
         if (renderer)
         {
             renderer->Resize(w, h);
@@ -210,7 +355,6 @@ namespace
         if (state != GLUT_VISIBLE)
         {
             game.ClearInput();
-            game.panel = Panel::Pause;
         }
     }
 
@@ -221,11 +365,67 @@ namespace
         sceneContext.renderer = nullptr;
         // Release GPU resources while the window's context still exists.
         renderer.reset();
+        profileLog.close();
+        societyLog.close();
+        monitoring.Close();
+        if (logConsole != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(logConsole);
+            logConsole = INVALID_HANDLE_VALUE;
+        }
     }
 }
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string(argv[1]) == "--asset-self-test")
+    {
+        wchar_t executable[32768]{};
+        const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+        if (!length || length >= 32768) return 1;
+        auto models = std::filesystem::path(executable).parent_path() / L"Assets" / L"Models";
+        if (argc > 2)
+        {
+            int argumentCount = 0;
+            LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
+            if (!arguments || argumentCount < 3)
+            {
+                if (arguments) LocalFree(arguments);
+                return 1;
+            }
+            models = arguments[2];
+            LocalFree(arguments);
+        }
+        return Assets::RunModelAssetTests(models);
+    }
+    if (argc > 1 && std::string(argv[1]) == "--dream-self-test")
+    {
+        return RunDreamWorldTests();
+    }
+    if (argc > 1 && std::string(argv[1]) == "--console-self-test")
+    {
+        if (!OpenLogConsole())
+        {
+            return 1;
+        }
+        // Regression: Unicode output and a failed C++ stream must not silence the console sink.
+        std::wcout.setstate(std::ios::badbit);
+        const HANDLE savedOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+        SetStdHandle(STD_OUTPUT_HANDLE, INVALID_HANDLE_VALUE);
+        const bool logged = WriteLog(L"[Console test] 한글 경로 출력 확인\r\n")
+                            && WriteLog(L"[Console test] PASS: output is independent of wcout state.\r\n");
+        std::wcout.clear();
+        SetStdHandle(STD_OUTPUT_HANDLE, savedOutput);
+        if (!logged)
+        {
+            return 1;
+        }
+        MessageBoxW(nullptr,
+            L"Check the Render profiling console for the Console ready message, then press OK.",
+            L"Console visibility check",
+            MB_OK);
+        return 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--scene-self-test")
     {
         return RunSceneGraphTests();
@@ -252,14 +452,15 @@ int main(int argc, char** argv)
         return 1;
     }
     const auto directory = std::filesystem::path(executable).parent_path();
-    game.savePath = directory / L"Saves" / L"level1-v2.txt";
+    game.savePath = directory / L"Saves" / L"dream-world-v3.txt";
 
+    SetProcessDPIAware();
     glutInit(&argc, argv);
     glutInitContextVersion(3, 3);
     glutInitContextProfile(GLUT_CORE_PROFILE);
-    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
     glutInitWindowSize(1280, 720);
-    windowId = glutCreateWindow("PROJECT 13 | Last Light | Playable Prototype");
+    windowId = glutCreateWindow("PROJECT 13 | Reverie Village | Dream World");
     if (windowId <= 0)
     {
         return 1;
@@ -277,11 +478,12 @@ int main(int argc, char** argv)
     while (glGetError() != GL_NO_ERROR)
     {
     }
+    WriteLog(L"[Startup] Initialize renderer.\r\n");
     renderer = std::make_unique<Renderer>(directory / L"Shaders");
-    if (!renderer->IsInitialized())
+    if (!renderer->IsInitialized() || !renderer->Is3DReady())
     {
         MessageBoxW(nullptr,
-            L"렌더러 초기화 실패. 실행 파일 옆 Shaders 폴더와 콘솔 로그를 확인해주세요.",
+            L"렌더러 초기화 실패. 실행 파일 옆 Shaders 및 Assets/Models 리소스와 콘솔의 실패 경로를 확인해주세요.",
             L"PROJECT 13",
             MB_OK | MB_ICONERROR);
         renderer.reset();
@@ -296,14 +498,57 @@ int main(int argc, char** argv)
         glutDestroyWindow(windowId);
         return passed ? 0 : 1;
     }
+    const auto logDirectory = directory / L"Logs";
+    std::error_code logError;
+    std::filesystem::create_directories(logDirectory, logError);
+    const auto sessionName = L"render-" + std::to_wstring(now) + L"-" + std::to_wstring(GetCurrentProcessId());
+    const auto profilePath = logDirectory / (sessionName + L".csv");
+    profileLog.open(profilePath);
+    societyLog.open(logDirectory / (sessionName + L"-society.csv"));
+    monitoring.Open(logDirectory, sessionName);
+    WriteLog(L"[Monitor] JSON snapshot: " + (logDirectory / L"monitor-state.json").wstring() + L"\r\n");
+    societyLog.imbue(std::locale::classic());
+    societyLog
+        << "frame,world_seconds,npc_id,job,intent,x,y,hp,max_hp,wealth,goods,insight,raid_weight,hostility,ending,event_count\n";
+    if (!societyLog)
+    {
+        WriteLog(L"[Society] Cannot create NPC snapshot log.\r\n");
+    }
+    profileLog.imbue(std::locale::classic());
+    profileLog << std::fixed << std::setprecision(4);
+    profileLog
+        << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow\n";
+    std::ofstream metadata(logDirectory / (sessionName + L".txt"));
+    metadata << "schema=2\nimplementation=world3d-instanced-v1\nbuild=" << __DATE__ << ' ' << __TIME__
+             << "\nmesh_cache=" << renderer->meshCacheStatus
+             << "\nstartup_mesh_creates=" << renderer->Stats().meshCreates << "\nGL_VENDOR=" << glGetString(GL_VENDOR)
+             << "\nGL_RENDERER=" << glGetString(GL_RENDERER) << "\nGL_VERSION=" << glGetString(GL_VERSION) << "\n";
+    metadata.flush();
+    profileLog.flush();
+    WriteLog(profileLog && metadata
+                 ? L"[Profile] CSV: " + profilePath.wstring() + L"\r\n"
+                 : L"[Profile] Cannot create profiling files. Check Logs directory permissions.\r\n");
+    WriteLog(
+        L"[MeshCache] " + std::wstring(renderer->meshCacheStatus.begin(), renderer->meshCacheStatus.end()) + L"\r\n");
+    WriteLog(L"[Startup] Load character art.\r\n");
     sceneContext.heroineSprite = renderer->LoadSprite(directory / L"Assets" / L"heroine.png");
-    if (!renderer->PostReady() || !sceneContext.heroineSprite.texture)
+    WriteLog(L"[Startup] World uses cached 3D meshes; loading UI portraits only.\r\n");
+    const wchar_t* residentFiles[] = {
+        L"resident-hunter.png", L"resident-raider.png", L"resident-merchant.png", L"resident-seeker.png"};
+    bool residentsReady = true;
+    for (size_t i = 0; i < sceneContext.residentSprites.size(); ++i)
+    {
+        sceneContext.residentSprites[i] = renderer->LoadSprite(directory / L"Assets" / residentFiles[i]);
+        residentsReady = residentsReady && sceneContext.residentSprites[i].texture;
+    }
+    if (!renderer->PostReady() || !sceneContext.heroineSprite.texture || !residentsReady)
     {
         sceneContext.showPostSettings = true;
         game.Notice(L"일부 그래픽 리소스가 준비되지 않았어. F6 상태와 콘솔 로그, Shaders / Assets 폴더를 확인해줘.");
     }
     sceneContext.renderer = renderer.get();
     scene = std::make_unique<GameScene>(sceneContext);
+    WriteLog(L"[Startup] Scene ready.\r\n");
     glutIgnoreKeyRepeat(1);
     glutDisplayFunc(Display);
     glutReshapeFunc(Resize);
@@ -314,8 +559,8 @@ int main(int argc, char** argv)
     glutCloseFunc(Close);
     lastTime = std::chrono::steady_clock::now();
     glutTimerFunc(8, Timer, 0);
-    std::wcout << L"Save: " << game.savePath.wstring()
-               << L"\nF5 save / F9 load. Controls and dialogue are shown in the game.\n";
+    WriteLog(L"Save: " + game.savePath.wstring()
+             + L"\r\nF5 save / F9 load. Controls and dialogue are shown in the game.\r\n");
     glutMainLoop();
     scene.reset();
     sceneContext.renderer = nullptr;

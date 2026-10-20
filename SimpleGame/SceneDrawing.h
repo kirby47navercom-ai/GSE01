@@ -7,9 +7,13 @@ struct SceneContext
     Game& game;
     Renderer* renderer = nullptr;
     Sprite heroineSprite;
+    Sprite nightmareSprite;
+    std::array<Sprite, 4> residentSprites;
+    std::array<Sprite, 2> buildingSprites;
+    Sprite fountainSprite, cacheSprite;
     bool useCharacterArt = true;
     bool showPostSettings = false;
-    bool showDebugStats = true;
+    bool showDebugStats = false;
     // Refreshed from completed display frames, independent of simulation pause.
     std::vector<std::wstring> debugLines{L"Collecting frame statistics..."};
 };
@@ -21,9 +25,20 @@ namespace SceneStyle
     constexpr Color Green{.41f, .89f, .67f, 1}, Violet{.68f, .52f, .99f, 1};
 
     Color Alpha(Color c, float a);
-    Color Emissive(Color c, float intensity = 4.f);
+    Color Emissive(Color c, float intensity = .4f);
     std::wstring Decimal(float value);
     Color DropColor(DropKind kind);
+}
+
+namespace UIStyle
+{
+    constexpr Color Paper{.95f, .92f, .85f, 1}, Secondary{.73f, .75f, .82f, 1};
+    constexpr Color Accent{.78f, .68f, .46f, 1}, Surface{.085f, .074f, .13f, .94f};
+    constexpr Color Background{.033f, .028f, .064f, .96f}, Rule{.49f, .43f, .35f, .55f};
+    constexpr Color Success{.56f, .77f, .72f, 1}, Danger{.96f, .48f, .47f, 1};
+    void Text(Renderer* renderer, float x, float y, const std::wstring& text, int size, Color color, int width);
+    void Meter(Renderer* renderer, float x, float y, float width, float ratio, Color color, float height);
+    void Nameplate(Renderer* renderer, Point anchor, const std::wstring& name, const std::wstring& detail);
 }
 
 // Shared drawing primitives, not object ownership or lifecycle.
@@ -36,11 +51,20 @@ public:
     void GroundLine(Vec a, Vec b, float width, Color color, float height = 0);
     void Ring(Vec center, float radius, Color color, float width = 2);
     void PanelBox(float x, float y, float w, float h, Color accent);
-    void Person(Vec pos, Color color, float phase, Vec facing, bool player = false, bool inherited = false);
+    void Person(Vec pos,
+        Color color,
+        float phase,
+        Vec facing,
+        bool player = false,
+        bool inherited = false,
+        const Sprite* portrait = nullptr,
+        CharacterClip clip = CharacterClip::Idle,
+        int appearanceId = 0);
 
 private:
     Game& game;
     Renderer* renderer;
     const Sprite& heroineSprite;
+    const std::array<Sprite, 4>& residentSprites;
     const bool& useCharacterArt;
 };

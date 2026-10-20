@@ -3,11 +3,39 @@
 #include "Game.h"
 #include "Renderer.h"
 
+class AnimatedActor : public Actor
+{
+public:
+    using Actor::Actor;
+    CharacterMotion motion;
+
+    void Update(float dt) override
+    {
+        motion.Update(WorldPosition(), dt);
+    }
+};
+
 class GroundActor : public Actor
 {
 public:
     using Actor::Actor;
     uint32_t hash = 0;
+    void Draw(SceneContext& context) const override;
+};
+
+class ResidentActor : public AnimatedActor
+{
+public:
+    using AnimatedActor::AnimatedActor;
+    Resident state;
+    void Draw(SceneContext& context) const override;
+};
+
+class DreamLandmarkActor : public Actor
+{
+public:
+    using Actor::Actor;
+    int kind = 0;
     void Draw(SceneContext& context) const override;
 };
 
@@ -17,6 +45,7 @@ public:
     using Actor::Actor;
     Obstacle shape{};
     bool sanctuary = false;
+    int homeSlot = -1;
     void Draw(SceneContext& context) const override;
 };
 
@@ -28,18 +57,18 @@ public:
     void Draw(SceneContext& context) const override;
 };
 
-class DroneActor : public Actor
+class DroneActor : public AnimatedActor
 {
 public:
-    using Actor::Actor;
+    using AnimatedActor::AnimatedActor;
     Enemy state;
     void Draw(SceneContext& context) const override;
 };
 
-class PlayerActor : public Actor
+class PlayerActor : public AnimatedActor
 {
 public:
-    using Actor::Actor;
+    using AnimatedActor::AnimatedActor;
     void Draw(SceneContext& context) const override;
 };
 
@@ -50,17 +79,17 @@ public:
     void Draw(SceneContext& context) const override;
 };
 
-class CitizenActor : public Actor
+class CitizenActor : public AnimatedActor
 {
 public:
-    using Actor::Actor;
+    using AnimatedActor::AnimatedActor;
     void Draw(SceneContext& context) const override;
 };
 
-class EchoActor : public Actor
+class EchoActor : public AnimatedActor
 {
 public:
-    using Actor::Actor;
+    using AnimatedActor::AnimatedActor;
     Echo state;
     void Draw(SceneContext& context) const override;
 };
@@ -73,10 +102,10 @@ public:
     void Draw(SceneContext& context) const override;
 };
 
-class BossActor : public Actor
+class BossActor : public AnimatedActor
 {
 public:
-    using Actor::Actor;
+    using AnimatedActor::AnimatedActor;
     Enemy state;
     void Draw(SceneContext& context) const override;
 };

@@ -9,6 +9,26 @@
 #include <vector>
 
 using Cell = std::pair<int, int>;
+constexpr int VillageCount = 7;
+constexpr int ResidentsPerVillage = 50;
+constexpr int ResidentCount = VillageCount * ResidentsPerVillage;
+constexpr int HomesPerVillage = 60;
+constexpr float BaseWalkSpeed = 205.f;
+
+struct Village
+{
+    int id;
+    const wchar_t* name;
+    Cell cell;
+    const wchar_t* atmosphere;
+};
+
+const std::array<Village, VillageCount>& Villages();
+int VillageAt(Vec pos); // -1 outside a village.
+Vec VillageCenter(int village);
+Vec HomeDoor(int village, int slot, uint32_t seed = 13092026);
+int HouseSlot(Cell cell, int building);
+inline constexpr wchar_t StoryCitizenName[] = L"오르페";
 constexpr float ChunkSize = 640.f;
 constexpr float ShotRange = 320.f;
 constexpr int MaxLifeLevel = 20;
@@ -78,6 +98,88 @@ struct Enemy
     Vec aim;
 };
 
+enum class Vocation
+{
+    Hunter,
+    Raider,
+    Merchant,
+    Seeker
+};
+enum class Intent
+{
+    Rest,
+    Travel,
+    Hunt,
+    Raid,
+    Trade,
+    Meditate,
+    Reform,
+    Visit,
+    Migrate
+};
+
+struct VillageNews
+{
+    uint64_t serial = 0;
+    int source = -1;
+    float time = 0;
+    int prosperity = 0, safety = 0, knowledge = 0;
+    std::wstring text;
+};
+
+struct VillageLetter
+{
+    VillageNews news;
+    int destination = -1;
+    float remaining = 0;
+};
+
+struct Resident
+{
+    int id = 0;
+    int villageId = 0;
+    std::wstring name;
+    std::wstring rumor;
+    Vocation job = Vocation::Hunter;
+    Intent intent = Intent::Travel;
+    Enemy body;
+    int maxHp = 100, wealth = 20, goods = 0, insight = 0, victories = 0;
+    float raidWeight = 0, timer = 0, hostility = 0;
+    Vec home{320, 420};
+    int homeSlot = 0;
+    int destination = -1, migrationSlot = -1;
+    float decisionTimer = 90, visitTimer = 120;
+    float openness = .5f;
+    std::array<VillageNews, VillageCount> news{};
+};
+
+const wchar_t* JobName(Vocation job);
+const wchar_t* IntentName(Intent intent);
+
+enum class IncidentKind
+{
+    Society,
+    Trade,
+    Hunt,
+    Insight,
+    Violence,
+    Death,
+    Rebirth,
+    Rumor,
+    Story,
+    Letter,
+    Migration
+};
+
+struct WorldIncident
+{
+    uint64_t id = 0;
+    float time = 0;
+    IncidentKind kind = IncidentKind::Society;
+    int actor = 0, target = 0, village = -1;
+    std::wstring message;
+};
+
 enum class DropKind
 {
     Soul,
@@ -121,7 +223,7 @@ struct Obstacle
 };
 
 Chunk GenerateChunk(Cell cell, uint32_t seed);
-std::array<Obstacle, 2> Buildings(Cell cell, uint32_t seed = 13092026);
+std::array<Obstacle, 4> Buildings(Cell cell, uint32_t seed = 13092026);
 
 class Game
 {
@@ -150,6 +252,32 @@ public:
     float MoveSpeed() const;
     void AddExperience(int amount);
     void RefreshStats();
+    void InitResidents();
+    void UpdateResidents(float dt);
+    void UpdateVillageSociety(float dt);
+    void PublishVillageNews(int village, const std::wstring& detail = {});
+    bool StartMigration(Resident& npc, int destination);
+    void MoveResident(Resident& npc, Vec goal, float dt);
+    void DreamAction(unsigned char key);
+    void HurtResident(Resident& npc, int damage, Resident* attacker = nullptr, bool byPlayer = false);
+    const Resident* NearestResident(float radius = 100) const;
+    bool InTown(Vec pos) const;
+    void WorldEvent(const std::wstring& text,
+        IncidentKind kind = IncidentKind::Society,
+        int actor = 0,
+        int target = 0,
+        int village = -1);
+    std::vector<WorldIncident> incidents; // Session breadcrumbs, deliberately not save data.
+    std::vector<Resident> residents;
+    std::vector<VillageLetter> letters;
+    uint64_t nextNewsSerial = 1;
+    float newsTimer = 0, socialTimer = 0;
+    std::vector<std::wstring> worldEvents;
+    bool pkMode = false;
+    bool showSociety = false;
+    int cargo = 0, insight = 0, dreamEvidence = 0, dreamEnding = 0;
+    float societyTime = 0;
+    uint64_t societyEvents = 0;
     uint32_t seed = 13092026;
     uint64_t nextActorId = 1; // Runtime only, independent of the save format.
     Life player;
@@ -169,6 +297,7 @@ public:
     std::array<bool, 256> keys{};
     bool dream = false, secretFound = false, rescued = false, fought = false, exchanged = false;
     int hope = 0, selectedEcho = -1, archivePage = 0, journalPage = 0;
+    int societyPage = 0;
     float clock = 0, attack = 0, attackCooldown = 0, invulnerable = 0, dash = 0, dashCooldown = 0;
     Vec dashDirection{1, 0};
     std::wstring message;
@@ -198,3 +327,4 @@ private:
 // Runs only when explicitly launched with --self-test; no OpenGL context is needed.
 int RunSelfTests();
 int RunFarmingTests();
+int RunDreamWorldTests();

@@ -73,7 +73,7 @@ float Game::PickupRadius() const
 
 float Game::MoveSpeed() const
 {
-    return 205.f + (std::min)(10, player.level - 1) * 3.f;
+    return BaseWalkSpeed + (std::min)(10, player.level - 1) * 3.f;
 }
 
 void Game::RefreshStats()
@@ -120,6 +120,10 @@ float Game::TraceWall(Vec from, Vec to, float padding) const
         {
             for (const auto& building : Buildings({x, y}, seed))
             {
+                if (building.w <= 0)
+                {
+                    continue;
+                }
                 const Vec extent{building.w * .5f + padding, building.d * .5f + padding};
                 first = (std::min)(first, SegmentBox(from, to, building.center - extent, building.center + extent));
             }
@@ -156,6 +160,13 @@ const Enemy* Game::AimTarget() const
     if (bossAwake && !levelOneComplete)
     {
         consider(boss);
+    }
+    for (const auto& npc : residents)
+    {
+        if (pkMode || npc.hostility > 0 || (npc.intent == Intent::Raid && !InTown(npc.body.pos)))
+        {
+            consider(npc.body);
+        }
     }
     return target;
 }
@@ -210,6 +221,13 @@ void Game::UpdateProjectiles(float dt)
         if (bossAwake)
         {
             consider(boss);
+        }
+        for (auto& npc : residents)
+        {
+            if (pkMode || npc.hostility > 0 || (npc.intent == Intent::Raid && !InTown(npc.body.pos)))
+            {
+                consider(npc.body);
+            }
         }
         projectile.pos = next;
         projectile.remaining -= travel;
@@ -316,7 +334,7 @@ void Game::CheckLevelOne()
         boss.hp = BossMaxHp;
         boss.cooldown = 2;
         bossAwake = true;
-        Notice(L"보스 활성화 / 동쪽 구역 (1,0)의 폐기장 감시자. 붉은 공격 예고를 Q로 피해!");
+        Notice(L"보스 활성화 / 동쪽 구역 (1,0)의 꿈의 문지기. 붉은 공격 예고를 Q로 피해!");
     }
 }
 
@@ -328,7 +346,7 @@ void Game::UpdateBoss(float dt)
     }
     boss.flash = (std::max)(0.f, boss.flash - dt);
     boss.cooldown = (std::max)(0.f, boss.cooldown - dt);
-    if (CellAt(player.pos) == Cell{0, 0})
+    if (InTown(player.pos))
     {
         boss.windup = 0;
         return;

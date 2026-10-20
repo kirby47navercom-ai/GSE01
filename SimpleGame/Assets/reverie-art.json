@@ -1,0 +1,27 @@
+{
+  "generator": "built-in image_gen",
+  "transparent_background": true,
+  "visual_qa": "Skipped: user requested no screen verification.",
+  "assets": [
+    {
+      "file": "reverie-hotel.png",
+      "prompt": "Use case: stylized-concept. Asset type: ONE isolated 2.5D RPG building sprite, transparent background. Original dream-world luxury hotel, dusk navy stone, pale ivory Art Deco cornices, restrained antique brass, tall arched entrances and narrow warm-lit windows, stepped elegant curved roof, subtle burgundy drapes. High quality hand-painted anime RPG environment, not pixel art, not flat vector, no cyan neon, no giant glowing spheres, no lettering, no logos, no watermark, no characters, no pavement, no environment, no cast shadow. Camera: orthographic 2.5D cabinet projection. Front facade horizontal and fully visible, narrow right side visible receding toward upper LEFT: depth axis on screen slopes left/up roughly 0.28 horizontal per 0.52 vertical, vertical walls vertical. Roof viewed from above, low camera elevation 27 degrees. Building broad silhouette, height about 1.0 times frontage width. Full roof and complete feet fully contained in canvas with transparent safe padding. Bottom center anchor at front door threshold. One coherent building only, roughly 1024x1024. Keep highlights controlled, painterly textured stone, readable at 200-300 pixels.",
+      "anchor": "Bottom-center, trimmed alpha bounds. Collision remains separately authored."
+    },
+    {
+      "file": "reverie-arcade.png",
+      "prompt": "Use case: stylized-concept. Asset type: ONE isolated 2.5D RPG building sprite, transparent background. Original dream-world small arcaded theatre/market hall, dark desaturated teal stone and slate roof, pale ivory pilasters, muted antique brass trims, elegant arched arcade and narrow warm-lit windows, fan-shaped Art Deco roof ornament, restrained faded burgundy marquee WITHOUT lettering. High quality hand-painted anime RPG environment, not pixel art, not flat vector, no cyan neon, no giant glowing spheres, no lettering, no logos, no watermark, no characters, no pavement, no background scenery, no cast shadow. Camera orthographic 2.5D cabinet projection: front facade horizontal and fully visible, narrow right side visible receding toward upper LEFT, depth axis slopes left/up roughly 0.28 horizontal per 0.52 vertical, vertical walls vertical. Roof visible from above at 27 degrees. Broad low building silhouette, height about 0.9 times frontage width. Full roof and entire building feet contained with transparent safe padding. Bottom center anchor front door threshold. One building only, roughly1024x1024. Painterly materials, controlled highlights, readable at 200-300 pixels.",
+      "anchor": "Bottom-center, trimmed alpha bounds. Collision remains separately authored."
+    },
+    {
+      "file": "reverie-fountain.png",
+      "prompt": "Use case: stylized-concept. ONE isolated transparent 2.5D game prop sprite. A premium hand-painted anime fantasy RPG dream-world fountain, broad low oval basin, carved dark blue marble, ivory stone relief, antique brass edging, subtle Art Deco fan and crescent motif, single graceful central spout, quiet silvery blue water, no intense glow. Same cabinet-projection orthographic camera as a 2.5D RPG: front horizontal, right depth edges recede toward upper left, about27 degree elevation. Footprint broad and shallow, height 0.65 of width, complete object centered within transparent safe padding. No people, no text, no ground, no surrounding scenery, no cast shadow, no background. Painterly high-detail materials, clean silhouette, readable at120pixels width. Not simple geometric vector shapes, not pixel art.",
+      "anchor": "Bottom-center, trimmed alpha bounds. Collision remains separately authored."
+    },
+    {
+      "file": "reverie-cache.png",
+      "prompt": "Use case: stylized-concept. ONE isolated transparent 2.5D game prop sprite. A small closed memory reliquary chest from a dream-world anime fantasy RPG: indigo leather and carved ivory panels, restrained brass Art Deco filigree, curved lid, small jade glass latch as the only softly luminous part, rich dimensional hand-painted materials. Orthographic cabinet-projection, front horizontal and narrow right side recedes toward upper left, camera27degree elevation. Entire chest centered with transparent safe padding, feet visible, no cast shadow, no ground, no people, no surrounding scenery, no text or glyphs, no watermark. Silhouette readable at50pixels width, not neon cyan box, not pixel art, not flat vector. Single closed chest.",
+      "anchor": "Bottom-center, trimmed alpha bounds. Collision remains separately authored."
+    }
+  ]
+}

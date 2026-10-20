@@ -170,10 +170,22 @@
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="SceneDrawing.h" />
     <ClInclude Include="WorldActors.h" />
+    <ClInclude Include="WorldPresentation.h" />
     <ClInclude Include="UIActors.h" />
     <ClInclude Include="GameScene.h" />
     <ClInclude Include="Game.h" />
+    <ClInclude Include="Monitoring.h" />
     <ClInclude Include="Renderer.h" />
+    <ClInclude Include="WorldRenderer.h" />
+    <ClInclude Include="GltfAsset.h" />
+    <ClInclude Include="ModelCatalog.h" />
+    <ClInclude Include="Dependencies\AssetLoading\cgltf.h" />
+    <ClInclude Include="Dependencies\AssetLoading\json.hpp" />
+    <ClInclude Include="CharacterModel.h" />
+    <ClInclude Include="CharacterAnimation.h" />
+    <ClInclude Include="TextureRegion.h" />
+    <ClInclude Include="World3DMath.h" />
+    <ClInclude Include="World3DGeometry.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
   </ItemGroup>
@@ -188,9 +200,17 @@
     <ClCompile Include="GamePersistence.cpp" />
     <ClCompile Include="GameTests.cpp" />
     <ClCompile Include="Game.cpp" />
+    <ClCompile Include="DreamWorld.cpp" />
+    <ClCompile Include="VillageSociety.cpp" />
+    <ClCompile Include="Monitoring.cpp" />
     <ClCompile Include="Farming.cpp" />
     <ClCompile Include="FarmingTests.cpp" />
     <ClCompile Include="Renderer.cpp" />
+    <ClCompile Include="WorldRenderer.cpp" />
+    <ClCompile Include="WorldModelAssets.cpp" />
+    <ClCompile Include="GltfAsset.cpp" />
+    <ClCompile Include="ModelCatalog.cpp" />
+    <ClCompile Include="ModelAssetTests.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
@@ -201,6 +221,19 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\SolidRect.fs" />
+    <None Include="Shaders\WorldLit.vs" />
+    <None Include="Assets\Models\*.model" />
+    <None Include="Assets\Models\*.skin" />
+    <None Include="Assets\Models\*.anim" />
+    <None Include="Assets\Models\*.png" />
+    <None Include="Assets\Models\*.blend" />
+    <None Include="Assets\Models\LICENSES.md" />
+    <None Include="Assets\Models\LowPolyModular\**\*.glb" />
+    <None Include="Assets\Models\LowPolyModular\**\*.json" />
+    <None Include="Dependencies\AssetLoading\LICENSE-*.txt" />
+    <None Include="Shaders\WorldLit.fs" />
+    <None Include="Shaders\WorldShadow.vs" />
+    <None Include="Shaders\WorldShadow.fs" />
     <None Include="Shaders\SolidRect.vs" />
     <None Include="Shaders\Fullscreen.vs" />
     <None Include="Shaders\PostFilter.fs" />
@@ -208,18 +241,47 @@
     <None Include="Assets\city-backdrop.png" />
     <None Include="Assets\cyber-building.png" />
     <None Include="Assets\heroine.png" />
+    <None Include="Assets\nightmare-hunter.png" />
+    <None Include="Assets\resident-hunter.png" />
+    <None Include="Assets\resident-raider.png" />
+    <None Include="Assets\resident-merchant.png" />
+    <None Include="Assets\resident-seeker.png" />
+    <None Include="Assets\reverie-hotel.png" />
+    <None Include="Assets\reverie-arcade.png" />
+    <None Include="Assets\reverie-fountain.png" />
+    <None Include="Assets\reverie-cache.png" />
+    <None Include="Assets\dream-hud-ornament.png" />
     <None Include="Assets\ART_PROMPTS.txt" />
+    <None Include="Assets\reverie-art.json" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyPrototypeRuntime" AfterTargets="Build">
     <ItemGroup>
       <PrototypeShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
+      <PrototypeModels Include="$(ProjectDir)Assets\Models\*.model;$(ProjectDir)Assets\Models\*.png;$(ProjectDir)Assets\Models\LICENSES.md" />
+      <PrototypeModels Include="$(ProjectDir)Assets\Models\*.skin;$(ProjectDir)Assets\Models\*.anim" />
+      <GltfRuntimeModels Include="$(ProjectDir)Assets\Models\**\*.glb;$(ProjectDir)Assets\Models\**\*.json"
+        Exclude="$(ProjectDir)Assets\Models\Source\**;$(ProjectDir)Assets\Models\**\previews\**;$(ProjectDir)Assets\Models\**\*validation.json" />
+      <AssetLoaderLicenses Include="$(ProjectDir)Dependencies\AssetLoading\LICENSE-*.txt" />
       <PrototypeArt Include="$(ProjectDir)Assets\heroine.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\nightmare-hunter.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\resident-hunter.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\resident-raider.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\resident-merchant.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\resident-seeker.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\reverie-hotel.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\reverie-arcade.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\reverie-fountain.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\reverie-cache.png" />
       <PrototypeDlls Include="$(ProjectDir)..\x64\$(Configuration)\glew32.dll;$(ProjectDir)..\x64\$(Configuration)\freeglut.dll" Condition="'$(Platform)'=='x64'" />
       <PrototypeDlls Include="$(ProjectDir)..\$(Configuration)\glew32.dll;$(ProjectDir)..\$(Configuration)\freeglut.dll" Condition="'$(Platform)'=='Win32'" />
     </ItemGroup>
     <MakeDir Directories="$(OutDir)Shaders" />
     <MakeDir Directories="$(OutDir)Assets" />
+    <MakeDir Directories="$(OutDir)Assets\Models" />
+    <Copy SourceFiles="@(PrototypeModels)" DestinationFolder="$(OutDir)Assets\Models" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(GltfRuntimeModels)" DestinationFiles="@(GltfRuntimeModels->'$(OutDir)Assets\Models\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetLoaderLicenses)" DestinationFolder="$(OutDir)Licenses" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeShaders)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeArt)" DestinationFolder="$(OutDir)Assets" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeDlls)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />

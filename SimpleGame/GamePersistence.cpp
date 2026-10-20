@@ -46,6 +46,27 @@ namespace
         return std::isfinite(v.x) && std::isfinite(v.y) && std::abs(v.x) <= 642000 && std::abs(v.y) <= 642000;
     }
 
+    void WriteNews(std::ostream& out, const VillageNews& news)
+    {
+        out << news.serial << ' ' << news.source << ' ' << news.time << ' ' << news.prosperity << ' '
+            << news.safety << ' ' << news.knowledge << ' ' << std::quoted(Utf8(news.text)) << '\n';
+    }
+
+    bool ReadNews(std::istream& in, VillageNews& news, float now)
+    {
+        std::string text;
+        if (!(in >> news.serial >> news.source >> news.time >> news.prosperity >> news.safety >> news.knowledge
+                >> std::quoted(text)) || text.size() > 4096 || !std::isfinite(news.time) || news.time < 0
+            || news.time > now || news.prosperity < 0 || news.prosperity > 100 || news.safety < 0 || news.safety > 100
+            || news.knowledge < 0 || news.knowledge > 100
+            || (news.serial ? news.source < 0 || news.source >= VillageCount : news.source != -1))
+        {
+            return false;
+        }
+        news.text = Wide(text);
+        return true;
+    }
+
     void WriteLife(std::ostream& out, const Life& p)
     {
         out << p.pos.x << ' ' << p.pos.y << ' ' << p.facing.x << ' ' << p.facing.y << ' ' << p.id << ' ' << p.hp << ' '
@@ -86,7 +107,7 @@ namespace
 
 bool Game::Save(const std::filesystem::path& file) const
 {
-    if (file.empty() || chunks.size() > 65536 || echoes.size() > 4096)
+    if (file.empty() || chunks.size() > 65536 || echoes.size() > 4096 || residents.size() != ResidentCount)
     {
         return false;
     }
@@ -105,7 +126,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE 2\n"
+    out << "PROJECT13_SAVE 5\n"
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -139,6 +160,28 @@ bool Game::Save(const std::filesystem::path& file) const
     {
         out << std::quoted(Utf8(line)) << '\n';
     }
+    out << "DREAM_WORLD " << societyTime << ' ' << pkMode << ' ' << cargo << ' ' << insight << ' ' << dreamEvidence
+        << ' ' << dreamEnding << ' ' << residents.size() << '\n';
+    for (const auto& npc : residents)
+    {
+        out << npc.id << ' ' << static_cast<int>(npc.job) << ' ' << static_cast<int>(npc.intent) << ' '
+            << npc.body.pos.x << ' ' << npc.body.pos.y << ' ' << npc.body.hp << ' ' << npc.maxHp << ' ' << npc.wealth
+            << ' ' << npc.goods << ' ' << npc.insight << ' ' << npc.victories << ' ' << npc.raidWeight << ' '
+            << npc.timer << ' ' << npc.hostility << '\n';
+        out << npc.villageId << ' ' << npc.homeSlot << ' ' << npc.destination << ' ' << npc.migrationSlot << ' '
+            << npc.decisionTimer << ' ' << npc.visitTimer << ' ' << npc.openness << ' '
+            << std::quoted(Utf8(npc.rumor)) << '\n';
+        for (const auto& news : npc.news)
+        {
+            WriteNews(out, news);
+        }
+    }
+    out << "VILLAGE_MAIL " << nextNewsSerial << ' ' << newsTimer << ' ' << socialTimer << ' ' << letters.size() << '\n';
+    for (const auto& letter : letters)
+    {
+        out << letter.destination << ' ' << letter.remaining << '\n';
+        WriteNews(out, letter.news);
+    }
     out << "END\n";
     out.flush();
     if (!out || out.tellp() > std::streamoff(16 * 1024 * 1024))
@@ -167,7 +210,7 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || version != 2)
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 5))
         {
             return false;
         }
@@ -180,13 +223,14 @@ bool Game::Load(const std::filesystem::path& file)
         {
             return false;
         }
+        next.InitResidents(); // Home footprints and personal traits use the loaded world seed.
         if (!(in >> next.autoFire >> next.levelOneComplete >> next.bossAwake >> next.farmKills >> next.learnedDrops
                 >> next.magnetTime >> next.boss.hp)
             || next.farmKills < 0 || next.farmKills > 1000000 || next.learnedDrops > 15
             || !std::isfinite(next.magnetTime) || next.magnetTime < 0 || next.magnetTime > 12 || next.boss.hp < 0
             || next.boss.hp > BossMaxHp || (next.levelOneComplete && next.bossAwake)
             || (next.bossAwake != (next.boss.hp > 0)) || !ReadLife(in, next.player) || next.player.hp <= 0
-            || next.Blocked(next.player.pos))
+            || (version >= 5 && next.Blocked(next.player.pos)))
         {
             return false;
         }
@@ -209,7 +253,8 @@ bool Game::Load(const std::filesystem::path& file)
             for (auto& e : c.enemies)
             {
                 if (!(in >> e.pos.x >> e.pos.y >> e.hp >> e.respawn) || !ValidVec(e.pos) || e.hp < 0 || e.hp > 60
-                    || !std::isfinite(e.respawn) || e.respawn < 0 || e.respawn > 18 || next.Blocked(e.pos))
+                    || !std::isfinite(e.respawn) || e.respawn < 0 || e.respawn > 18
+                    || (version >= 5 && next.Blocked(e.pos)))
                 {
                     return false;
                 }
@@ -224,7 +269,7 @@ bool Game::Load(const std::filesystem::path& file)
                 Drop drop;
                 int kind = 0;
                 if (!(in >> drop.pos.x >> drop.pos.y >> kind >> drop.amount >> drop.remaining) || !ValidVec(drop.pos)
-                    || next.Blocked(drop.pos) || kind < 0 || kind > 3 || drop.amount < 1 || drop.amount > 100
+                    || (version >= 5 && next.Blocked(drop.pos)) || kind < 0 || kind > 3 || drop.amount < 1 || drop.amount > 100
                     || !std::isfinite(drop.remaining) || drop.remaining <= 0 || drop.remaining > 120)
                 {
                     return false;
@@ -245,7 +290,8 @@ bool Game::Load(const std::filesystem::path& file)
             int role = 0;
             if (!ReadLife(in, e.memory) || e.memory.id != static_cast<int>(i) + 1
                 || !(in >> e.pos.x >> e.pos.y >> e.origin.x >> e.origin.y >> role >> e.talks >> e.met)
-                || !ValidVec(e.pos) || !ValidVec(e.origin) || next.Blocked(e.pos) || next.Blocked(e.origin) || role < 0
+                || !ValidVec(e.pos) || !ValidVec(e.origin)
+                || (version >= 5 && (next.Blocked(e.pos) || next.Blocked(e.origin))) || role < 0
                 || role > 2 || e.talks < 0 || e.talks > 1000000)
             {
                 return false;
@@ -266,9 +312,178 @@ bool Game::Load(const std::filesystem::path& file)
             }
             next.journal.push_back(Wide(line));
         }
+        if (version >= 3)
+        {
+            if (!(in >> magic >> next.societyTime >> next.pkMode >> next.cargo >> next.insight >> next.dreamEvidence
+                    >> next.dreamEnding >> count)
+                || magic != "DREAM_WORLD" || count != (version == 3 ? 12 : version == 4 ? 72 : ResidentCount)
+                || !std::isfinite(next.societyTime) || next.societyTime < 0 || next.societyTime > 1.e9f
+                || next.cargo < 0 || next.cargo > 100 || next.insight < 0 || next.insight > 3 || next.dreamEvidence < 0
+                || next.dreamEvidence > 7 || next.dreamEnding < 0 || next.dreamEnding > 2
+                || (next.dreamEnding && next.dreamEvidence != 7))
+            {
+                return false;
+            }
+            for (size_t i = 0; i < count; ++i)
+            {
+                auto& npc = next.residents[i];
+                int job = 0, intent = 0;
+                if (!(in >> npc.id >> job >> intent >> npc.body.pos.x >> npc.body.pos.y >> npc.body.hp >> npc.maxHp
+                        >> npc.wealth >> npc.goods >> npc.insight >> npc.victories >> npc.raidWeight >> npc.timer
+                        >> npc.hostility)
+                    || npc.id != static_cast<int>(i) + 1 || job < 0 || job > 3 || intent < 0 || intent > (version >= 5 ? 8 : 6)
+                    || !ValidVec(npc.body.pos) || (version >= 5 && next.Blocked(npc.body.pos)) || npc.body.hp < 0
+                    || npc.body.hp > npc.maxHp || npc.maxHp < 100 || npc.maxHp > 180 || npc.wealth < 0
+                    || npc.wealth > 1000000 || npc.goods < 0 || npc.goods > 100 || npc.insight < 0
+                    || npc.insight > 1000003 || npc.victories < 0 || npc.victories > 1000000
+                    || !std::isfinite(npc.raidWeight) || npc.raidWeight < 0 || npc.raidWeight > 1
+                    || !std::isfinite(npc.timer) || npc.timer < 0 || npc.timer > 25 || !std::isfinite(npc.hostility)
+                    || npc.hostility < 0 || npc.hostility > 15)
+                {
+                    return false;
+                }
+                npc.job = static_cast<Vocation>(job);
+                npc.intent = static_cast<Intent>(intent);
+                if (version >= 5)
+                {
+                    std::string rumor;
+                    if (!(in >> npc.villageId >> npc.homeSlot >> npc.destination >> npc.migrationSlot
+                            >> npc.decisionTimer >> npc.visitTimer >> npc.openness >> std::quoted(rumor))
+                        || npc.villageId < 0 || npc.villageId >= VillageCount || npc.homeSlot < 0 || npc.homeSlot >= HomesPerVillage
+                        || npc.destination < -1 || npc.destination >= VillageCount || npc.migrationSlot < -1
+                        || npc.migrationSlot >= HomesPerVillage || (npc.migrationSlot >= 0 && (npc.destination < 0 || npc.destination == npc.villageId))
+                        || !std::isfinite(npc.decisionTimer) || npc.decisionTimer < 0 || npc.decisionTimer > 300
+                        || !std::isfinite(npc.visitTimer) || npc.visitTimer < 0 || npc.visitTimer > 300
+                        || !std::isfinite(npc.openness) || npc.openness < 0 || npc.openness > 1 || rumor.size() > 4096)
+                    {
+                        return false;
+                    }
+                    npc.home = HomeDoor(npc.villageId, npc.homeSlot, next.seed);
+                    npc.rumor = Wide(rumor);
+                    for (int source = 0; source < VillageCount; ++source)
+                    {
+                        if (!ReadNews(in, npc.news[source], next.societyTime)
+                            || (npc.news[source].serial && npc.news[source].source != source))
+                        {
+                            return false;
+                        }
+                    }
+                }
+                else if (i >= 12)
+                {
+                    const Cell oldCells[] = {{0, 0}, {2, 0}, {-2, 0}, {0, 2}, {2, 2}, {-2, 2}};
+                    const Cell old = oldCells[i / 12], current = Villages()[npc.villageId].cell;
+                    npc.body.pos = npc.body.pos + Vec{(current.first - old.first) * ChunkSize, (current.second - old.second) * ChunkSize};
+                    if (!ValidVec(npc.body.pos))
+                    {
+                        npc.body.pos = npc.home;
+                    }
+                }
+            }
+        }
+        if (version >= 5)
+        {
+            if (!(in >> magic >> next.nextNewsSerial >> next.newsTimer >> next.socialTimer >> count)
+                || magic != "VILLAGE_MAIL" || !next.nextNewsSerial || !std::isfinite(next.newsTimer)
+                || next.newsTimer < 0 || next.newsTimer > 60 || !std::isfinite(next.socialTimer)
+                || next.socialTimer < 0 || next.socialTimer > 5 || count > 42)
+            {
+                return false;
+            }
+            std::array<std::array<bool, HomesPerVillage>, VillageCount> occupied{};
+            for (const auto& npc : next.residents)
+            {
+                if (occupied[npc.villageId][npc.homeSlot])
+                {
+                    return false;
+                }
+                occupied[npc.villageId][npc.homeSlot] = true;
+                for (const auto& news : npc.news)
+                {
+                    if (news.serial >= next.nextNewsSerial)
+                    {
+                        return false;
+                    }
+                }
+            }
+            for (const auto& npc : next.residents)
+            {
+                if (npc.migrationSlot >= 0)
+                {
+                    if (occupied[npc.destination][npc.migrationSlot])
+                    {
+                        return false;
+                    }
+                    occupied[npc.destination][npc.migrationSlot] = true;
+                }
+            }
+            for (size_t i = 0; i < count; ++i)
+            {
+                VillageLetter letter;
+                if (!(in >> letter.destination >> letter.remaining) || letter.destination < 0 || letter.destination >= VillageCount
+                    || !std::isfinite(letter.remaining) || letter.remaining <= 0 || letter.remaining > 2000
+                    || !ReadNews(in, letter.news, next.societyTime) || !letter.news.serial
+                    || letter.news.serial >= next.nextNewsSerial || letter.destination == letter.news.source)
+                {
+                    return false;
+                }
+                next.letters.push_back(letter);
+            }
+        }
         if (!(in >> magic) || magic != "END")
         {
             return false;
+        }
+        if (version < 5)
+        {
+            // Added homes must not invalidate old positions or delete old monsters and loot.
+            const auto relocate = [&](Vec& pos)
+            {
+                if (next.Blocked(pos))
+                {
+                    const Cell cell = CellAt(pos);
+                    pos = {cell.first * ChunkSize + 350, cell.second * ChunkSize + 420};
+                }
+            };
+            relocate(next.player.pos);
+            for (auto& echo : next.echoes)
+            {
+                relocate(echo.pos);
+                relocate(echo.origin);
+            }
+            for (auto& npc : next.residents)
+            {
+                relocate(npc.body.pos);
+            }
+            // Preserve older roaming monsters, but move them off newly designated safe village roads.
+            for (auto& entry : next.chunks)
+            {
+                for (auto& enemy : entry.second.enemies)
+                {
+                    relocate(enemy.pos);
+                    if (enemy.hp > 0 && next.InTown(enemy.pos))
+                    {
+                        const Cell townCell = Villages()[VillageAt(enemy.pos)].cell;
+                        enemy.pos = {townCell.first * ChunkSize + 2100, townCell.second * ChunkSize + 420};
+                    }
+                }
+                for (auto& drop : entry.second.drops)
+                {
+                    relocate(drop.pos);
+                }
+            }
+            for (size_t i = version == 4 ? 72 : version == 3 ? 12 : 0; i < next.residents.size(); ++i)
+            {
+                auto& npc = next.residents[i];
+                if (next.dreamEnding == 1)
+                {
+                    npc.raidWeight *= .5f;
+                }
+                if (next.dreamEnding == 2)
+                {
+                    npc.insight += 3;
+                }
+            }
         }
         in >> std::ws;
         if (!in.eof() || next.Blocked(next.player.pos))
@@ -281,6 +496,7 @@ bool Game::Load(const std::filesystem::path& file)
         next.invulnerable = 2;
         next.boss.cooldown = 2;
         next.Nearby();
+        next.WorldEvent(L"세계 저장 불러오기 / 사건 기록은 새 구간부터 수집", IncidentKind::Story);
         next.Notice(L"레벨 1 / 성장·드랍·보스·세계·유산 기록을 불러왔습니다.");
         *this = std::move(next);
         return true;

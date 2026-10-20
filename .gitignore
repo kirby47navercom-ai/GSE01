@@ -15,3 +15,10 @@
 *.suo
 *.db
 *.user
+**/Logs/
+**/Cache/unit-quad-v1.mesh
+**/Cache/world-primitives-v1.mesh
+**/Cache/world-primitives-v1.mesh.tmp
+**/__pycache__/
+*.blend[0-9]*
+*.exe.recipe

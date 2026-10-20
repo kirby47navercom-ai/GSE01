@@ -220,8 +220,8 @@ int RunFarmingTests()
         expired.Update(1.f / 60);
         require(
             expired.chunks.at({0, 0}).drops.empty() && expired.player.experience == 0, "expired drop gives no reward");
-        Game respawn = QuietGame();
-        auto& waiting = respawn.chunks.at({1, 0}).enemies[0];
+        Game respawn = QuietGame({1800, 420});
+        auto& waiting = respawn.chunks.at({3, 0}).enemies[0];
         waiting.respawn = .001f;
         respawn.Update(1.f / 60);
         require(waiting.hp == 60, "distant drone respawns after cooldown");

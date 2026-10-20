@@ -7,6 +7,8 @@ layout(location = 4) in vec2 a_CornerD;
 layout(location = 5) in vec4 a_Color;
 layout(location = 6) in float a_Emission;
 layout(location = 7) in float a_Flip;
+layout(location = 8) in float a_Shape;
+flat out float v_Shape;
 out vec2 v_UV;
 out vec4 v_Color;
 out float v_Emission;
@@ -21,4 +23,5 @@ void main()
     v_UV = vec2(mix(a_Position.x, 1.0 - a_Position.x, a_Flip), a_Position.y);
     v_Color = a_Color;
     v_Emission = a_Emission;
+    v_Shape = a_Shape;
 }

@@ -13,16 +13,23 @@ GameScene::GameScene(SceneContext& sceneContext) : context(sceneContext)
     world->layer = RenderLayer::Ground;
     ui = &graph.Spawn<Actor>(graph.Root(), "ui");
     ui->layer = RenderLayer::HUD;
+    auto& labels = graph.Spawn<WorldLabelsActor>(*ui, "world-labels");
+    labels.layer = RenderLayer::HUD;
+    labels.depthOffset = -1;
     auto& hud = graph.Spawn<HUDActor>(*ui, "hud");
     hud.layer = RenderLayer::HUD;
     auto& map = graph.Spawn<MinimapActor>(hud, "minimap");
     map.layer = RenderLayer::HUD;
     map.depthOffset = 1;
+    map.position = {0, -96};
     auto& panel = graph.Spawn<PanelActor>(*ui, "panel");
     panel.layer = RenderLayer::Modal;
     auto& debug = graph.Spawn<DebugStatsActor>(*ui, "debug-stats");
     debug.layer = RenderLayer::Modal;
     debug.depthOffset = 100;
+    auto& society = graph.Spawn<SocietyHUDActor>(*ui, "society-hud");
+    society.layer = RenderLayer::HUD;
+    society.depthOffset = 10;
     Sync();
 }
 
@@ -74,13 +81,23 @@ void GameScene::Sync()
         ground.layer = RenderLayer::Ground;
         ground.hash = data.hash;
         const auto buildings = Buildings(cell, game.seed);
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < static_cast<int>(buildings.size()); ++i)
         {
+            if (buildings[i].w <= 0)
+            {
+                continue;
+            }
             auto& building = Keep<BuildingActor>(chunk, "building:" + std::to_string(i));
             building.position = buildings[i].center - chunk.position;
             building.shape = buildings[i];
             building.depthOffset = buildings[i].d * .5f;
-            building.sanctuary = cell == Cell{0, 0} && i == 0;
+            building.sanctuary = game.InTown(buildings[i].center) && i == 0;
+            building.homeSlot = HouseSlot(cell, i);
+
+            if (i >= 2)
+            {
+                continue;
+            }
 
             auto& cache = Keep<CacheActor>(chunk, "cache:" + std::to_string(i));
             cache.position = i ? Vec{180, 550} : Vec{430, 420};
@@ -92,6 +109,7 @@ void GameScene::Sync()
                 auto& drone = Keep<DroneActor>(chunk, "drone:" + std::to_string(i));
                 drone.position = enemy.pos - chunk.position;
                 drone.state = enemy;
+                drone.motion.ObserveAction(enemy.cooldown, enemy.aim - enemy.pos);
                 if (enemy.windup > 0)
                 {
                     auto& warning = Keep<TelegraphActor>(drone, "attack-warning");
@@ -110,12 +128,45 @@ void GameScene::Sync()
     }
 
     auto& player = Keep<PlayerActor>(*world, "player");
+    for (const auto& npc : game.residents)
+    {
+        if (npc.body.hp > 0 && Length(npc.body.pos - game.player.pos) < 1400)
+        {
+            auto& actor = Keep<ResidentActor>(*world, "resident:" + std::to_string(npc.id));
+            actor.position = npc.body.pos;
+            // Rendering does not need to copy seven news records and their strings every frame.
+            actor.state.id = npc.id;
+            actor.state.job = npc.job;
+            actor.state.body = npc.body;
+            actor.motion.ObserveAction(
+                npc.timer, actor.motion.facing, npc.intent == Intent::Hunt || npc.intent == Intent::Raid);
+        }
+    }
+    const Vec landmarks[] = {{350, 570}, {840, 420}, {-240, 420}, {350, 1060}};
+    for (const auto& village : Villages())
+    {
+        if (village.id == 0)
+        {
+            continue;
+        }
+        auto& fountain = Keep<DreamLandmarkActor>(*world, "village-fountain:" + std::to_string(village.id));
+        fountain.position = {village.cell.first * ChunkSize + 350, village.cell.second * ChunkSize + 570};
+        fountain.kind = 0;
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        auto& landmark = Keep<DreamLandmarkActor>(*world, "dream-landmark:" + std::to_string(i));
+        landmark.position = landmarks[i];
+        landmark.kind = i;
+    }
     player.position = game.player.pos;
+    player.motion.ObserveAction(game.attackCooldown, game.shotDirection);
     auto& range = Keep<RingActor>(player, "range");
     range.layer = RenderLayer::GroundEffects;
     range.radius = ShotRange;
     range.width = 1;
     range.color = Alpha(Cyan, .10f);
+    range.visible = context.showDebugStats;
     if (game.magnetTime > 0)
     {
         auto& magnet = Keep<RingActor>(player, "magnet");
@@ -140,6 +191,7 @@ void GameScene::Sync()
         {
             auto& actor = Keep<EchoActor>(*world, "echo:" + std::to_string(echo.memory.id));
             actor.state = echo;
+            actor.motion.ObserveAction(echo.cooldown, actor.motion.facing);
             actor.position = echo.pos;
         }
     }
@@ -147,6 +199,7 @@ void GameScene::Sync()
     {
         auto& boss = Keep<BossActor>(*world, "boss");
         boss.state = game.boss;
+        boss.motion.ObserveAction(game.boss.cooldown, game.boss.aim - game.boss.pos);
         boss.position = game.boss.pos;
         if (game.boss.windup > 0)
         {
@@ -176,8 +229,9 @@ void GameScene::Sync()
         auto& rain = Keep<RainActor>(weather, "rain:" + std::to_string(i));
         rain.layer = RenderLayer::WorldOverlay;
         rain.depthOffset = 1;
-        rain.position = {
-            std::fmod(i * 151.f + game.clock * 18.f, 1280.f), std::fmod(i * 89.f + game.clock * 210.f, 720.f)};
+        rain.position = game.camera
+                        + Vec{std::fmod(i * 151.f + game.clock * 7.f, 1280.f) - 640,
+                            std::fmod(i * 89.f + game.clock * 12.f, 720.f) - 360};
     }
     RemoveMissing(*world);
     graph.CollectDestroyed();
@@ -204,7 +258,10 @@ void GameScene::Draw()
     // Input (load, death, panels) can change the model between fixed updates.
     Sync();
     context.renderer->Begin(Ink);
+    context.renderer->BeginWorld3D(
+        context.game.camera.x, context.game.camera.y, context.game.clock, context.game.dream);
     graph.Draw(context, false);
+    context.renderer->EndWorld3D();
     context.renderer->EndScene();
     graph.Draw(context, true);
     context.renderer->Flush();

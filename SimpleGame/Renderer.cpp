@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "Renderer.h"
+#include "WorldRenderer.h"
+#include "TextureRegion.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -82,6 +84,11 @@ namespace
     }
 }
 
+GLuint LinkShaders(const std::filesystem::path& directory, const wchar_t* vertex, const wchar_t* fragment)
+{
+    return Link(directory, vertex, fragment);
+}
+
 Renderer::Renderer(const std::filesystem::path& directory)
 {
     program = Link(directory, L"SolidRect.vs", L"SolidRect.fs");
@@ -94,16 +101,40 @@ Renderer::Renderer(const std::filesystem::path& directory)
     {
         return;
     }
-    const Point quad[] = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
-    std::array<Point, 72> disk;
-    for (int i = 0; i < 24; ++i)
+    const std::array<Point, 6> canonical = {{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}};
+    auto quad = canonical;
+    const auto cacheDirectory = directory.parent_path() / L"Cache";
+    const auto cachePath = cacheDirectory / L"unit-quad-v1.mesh";
+    std::ifstream cache(cachePath);
+    std::string magic;
+    bool valid = static_cast<bool>(cache >> magic) && magic == "UNIT_QUAD_V1";
+    for (size_t i = 0; valid && i < quad.size(); ++i)
     {
-        const float a = i * 6.2831853f / 24, b = (i + 1) * 6.2831853f / 24;
-        disk[i * 3] = {.5f, .5f};
-        disk[i * 3 + 1] = {.5f + .5f * std::cos(a), .5f + .5f * std::sin(a)};
-        disk[i * 3 + 2] = {.5f + .5f * std::cos(b), .5f + .5f * std::sin(b)};
+        valid = static_cast<bool>(cache >> quad[i].x >> quad[i].y) && quad[i].x == canonical[i].x
+                && quad[i].y == canonical[i].y;
     }
-    if (!CreateMesh(meshes[0], quad, 6) || !CreateMesh(meshes[1], disk.data(), static_cast<GLsizei>(disk.size())))
+    if (valid)
+    {
+        cache >> std::ws;
+        valid = cache.eof();
+    }
+    cache.close();
+    meshCacheStatus = valid ? "disk_hit" : "regenerated";
+    if (!valid)
+    {
+        quad = canonical;
+        std::error_code error;
+        std::filesystem::create_directories(cacheDirectory, error);
+        std::ofstream output(cachePath, std::ios::trunc);
+        output << "UNIT_QUAD_V1\n";
+        for (const auto& point : quad)
+        {
+            output << point.x << ' ' << point.y << '\n';
+        }
+        output.flush();
+        meshCacheStatus = output ? "regenerated_saved" : "regenerated_memory_only";
+    }
+    if (!CreateMesh(meshes[0], quad.data(), static_cast<GLsizei>(quad.size())))
     {
         std::cerr << "Cached mesh initialization failed.\n";
         return;
@@ -127,10 +158,17 @@ Renderer::Renderer(const std::filesystem::path& directory)
     {
         std::cerr << "Post processing unavailable: using direct rendering.\n";
     }
+    world = std::make_unique<WorldRenderer>(directory, *this);
+    if (world->Ready())
+    {
+        stats.meshCreates += world->MeshCount();
+    }
 }
 
 Renderer::~Renderer()
 {
+    world.reset();
+    glDeleteRenderbuffers(1, &sceneDepth);
     for (const auto& entry : textCache)
     {
         glDeleteTextures(1, &entry.second.texture);
@@ -172,8 +210,116 @@ Renderer::~Renderer()
     }
 }
 
+bool Renderer::Is3DReady() const
+{
+    return world && world->Ready();
+}
+
+void Renderer::BeginWorld3D(float x, float z, float clock, bool dream)
+{
+    Flush();
+    if (!Is3DReady())
+    {
+        return;
+    }
+    if (scenePass)
+    {
+        if (!sceneDepth)
+        {
+            glGenRenderbuffers(1, &sceneDepth);
+        }
+        glBindRenderbuffer(GL_RENDERBUFFER, sceneDepth);
+        if (depthW != sceneW || depthH != sceneH)
+        {
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, sceneW, sceneH);
+            depthW = sceneW;
+            depthH = sceneH;
+        }
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        {
+            std::cerr << "[World3D] HDR depth attachment failed; direct rendering enabled.\n";
+            scenePass = false;
+            post.enabled = false;
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(viewportX, viewportY, viewportW, viewportH);
+        }
+    }
+    world->Begin(x, z, clock, dream);
+    worldActive = true;
+}
+
+void Renderer::EndWorld3D()
+{
+    if (worldActive)
+    {
+        world->Draw(stats, batching, scenePass);
+    }
+    worldActive = false;
+}
+
+Point Renderer::Project3D(float x, float z, float height) const
+{
+    return world->Project(x, z, height);
+}
+
+void Renderer::Shape3D(
+    World3D::Primitive kind, World3D::V3 center, World3D::V3 size, Color color, float yaw, float pitch)
+{
+    if (worldActive)
+    {
+        world->Shape(kind, center, size, color, yaw, pitch);
+    }
+}
+
+void Renderer::Beam3D(World3D::V3 a, World3D::V3 b, float width, Color color)
+{
+    if (worldActive)
+    {
+        world->Beam(a, b, width, color);
+    }
+}
+
+void Renderer::Human3D(float x,
+    float z,
+    float height,
+    float facingX,
+    float facingZ,
+    float phase,
+    Color color,
+    bool female,
+    CharacterClip clip,
+    int appearanceId)
+{
+    if (worldActive)
+    {
+        world->Human(x, z, height, facingX, facingZ, phase, color, female, clip, appearanceId);
+    }
+}
+
+void Renderer::Building3D(float x, float z, float width, float depth, float height, Color color, const std::string& asset, float yaw)
+{
+    if (worldActive)
+    {
+        world->Building(x, z, width, depth, height, color, asset, yaw);
+    }
+}
+
+bool Renderer::Model3D(const std::string& asset, World3D::V3 position, World3D::V3 scale, float yaw,
+    const std::string& clip, float seconds, Color tint, float travelled)
+{
+    return worldActive && world->ModelAsset(asset, position, scale, yaw, clip, seconds, tint, travelled);
+}
+
+bool Renderer::Character3D(int appearanceId, World3D::V3 position, float height, float yaw,
+    const std::string& clip, float seconds, Color tint)
+{
+    return worldActive && world->CharacterAsset(appearanceId, position, height, yaw, clip, seconds, tint);
+}
+
 bool Renderer::CreateMesh(Mesh& mesh, const Point* points, GLsizei count)
 {
+    ++stats.meshCreates;
     glGenVertexArrays(1, &mesh.vao);
     glGenBuffers(1, &mesh.vbo);
     if (!mesh.vao || !mesh.vbo)
@@ -200,8 +346,9 @@ bool Renderer::CreateMesh(Mesh& mesh, const Point* points, GLsizei count)
         offsetof(Instance, d),
         offsetof(Instance, color),
         offsetof(Instance, color) + offsetof(Color, emission),
-        offsetof(Instance, flip)};
-    for (GLuint i = 0; i < 7; ++i)
+        offsetof(Instance, flip),
+        offsetof(Instance, shape)};
+    for (GLuint i = 0; i < 8; ++i)
     {
         const GLint components = i < 4 ? 2 : i == 4 ? 4 : 1;
         glEnableVertexAttribArray(i + 1);
@@ -234,10 +381,59 @@ bool Renderer::CreateTarget(GLuint& fbo, GLuint& texture, int w, int h)
     return fbo && texture && status == GL_FRAMEBUFFER_COMPLETE;
 }
 
+void Renderer::ResizeTargets(int width, int height)
+{
+    if (!postReady || (sceneW == width && sceneH == height))
+    {
+        return;
+    }
+    Flush();
+    GLint limit = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+    if (limit <= 0)
+    {
+        return;
+    }
+    const float ratio = std::min(1.f, static_cast<float>(limit) / std::max(width, height));
+    width = std::max(1, static_cast<int>(width * ratio));
+    height = std::max(1, static_cast<int>(height * ratio));
+    GLuint fbos[5] = {}, textures[5] = {};
+    bool ready = true;
+    for (int i = 0; i < 5 && ready; ++i)
+    {
+        ready = CreateTarget(
+            fbos[i], textures[i], i ? std::max(1, width / 2) : width, i ? std::max(1, height / 2) : height);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (ready)
+    {
+        std::swap(sceneFbo, fbos[0]);
+        std::swap(sceneTexture, textures[0]);
+        for (int i = 0; i < 2; ++i)
+        {
+            std::swap(bloomFbo[i], fbos[i + 1]);
+            std::swap(bloomTexture[i], textures[i + 1]);
+            std::swap(blurFbo[i], fbos[i + 3]);
+            std::swap(blurTexture[i], textures[i + 3]);
+        }
+        sceneW = width;
+        sceneH = height;
+        filterW = std::max(1, width / 2);
+        filterH = std::max(1, height / 2);
+        std::cout << "[Render] HDR target=" << sceneW << 'x' << sceneH << " text_scale=" << textScale << '\n';
+    }
+    else
+    {
+        std::cerr << "HDR resize failed; retaining previous render targets.\n";
+    }
+    glDeleteTextures(5, textures);
+    glDeleteFramebuffers(5, fbos);
+}
+
 void Renderer::PostPass(GLuint destination, GLuint source, int mode, float dx, float dy)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, destination);
-    glViewport(0, 0, 640, 360);
+    glViewport(0, 0, filterW, filterH);
     glUseProgram(filterProgram);
     glUniform1i(glGetUniformLocation(filterProgram, "u_Source"), 0);
     glUniform1i(glGetUniformLocation(filterProgram, "u_Mode"), mode);
@@ -252,6 +448,7 @@ void Renderer::PostPass(GLuint destination, GLuint source, int mode, float dx, f
 
 void Renderer::EndScene()
 {
+    EndWorld3D();
     Flush();
     uiPass = true;
     if (!scenePass)
@@ -316,6 +513,7 @@ bool Renderer::CheckBloom()
     post.vignette = false;
     post.edgeBlur = false;
     post.exposure = 1;
+    post.bloomStrength = .45f;
     const auto blue = [](int x, int y)
     {
         float rgba[4] = {};
@@ -386,11 +584,11 @@ bool Renderer::CheckMeshes()
     const PostSettings saved = post;
     const int savedViewport[] = {viewportX, viewportY, viewportW, viewportH};
     post = PostSettings{};
-    const auto pixel = [](int x, int y, float r, float g, float b)
+    const auto pixel = [this](int x, int y, float r, float g, float b)
     {
         float rgba[4] = {};
         glReadBuffer(GL_COLOR_ATTACHMENT0);
-        glReadPixels(x, 719 - y, 1, 1, GL_RGBA, GL_FLOAT, rgba);
+        glReadPixels(x * sceneW / 1280, sceneH - 1 - y * sceneH / 720, 1, 1, GL_RGBA, GL_FLOAT, rgba);
         return std::abs(rgba[0] - r) < .02f && std::abs(rgba[1] - g) < .02f && std::abs(rgba[2] - b) < .02f;
     };
     Begin({0, 0, 0, 1});
@@ -402,10 +600,10 @@ bool Renderer::CheckMeshes()
     Line({140, 120}, {200, 120}, 8, {0, 1, 0, 1});
     Rect(400, 20, 40, 40, {0, 0, 1, 1, 4});
     Flush();
-    const bool geometry = pixel(30, 30, 1, 0, 0) && pixel(90, 30, 0, 1, 0) && pixel(205, 55, 0, 0, 1)
-                          && pixel(208, 25, 0, 0, 0) && pixel(50, 130, .5f, 0, .5f) && pixel(76, 130, 0, 0, 1)
-                          && pixel(79, 149, 0, 0, 0) && pixel(170, 120, 0, 1, 0) && pixel(170, 110, 0, 0, 0)
-                          && pixel(410, 30, 0, 0, 5);
+    const bool geometry = stats.worldCalls == 1 && pixel(30, 30, 1, 0, 0) && pixel(90, 30, 0, 1, 0)
+                          && pixel(205, 55, 0, 0, 1) && pixel(208, 25, 0, 0, 0) && pixel(50, 130, .5f, 0, .5f)
+                          && pixel(76, 130, 0, 0, 1) && pixel(79, 149, 0, 0, 0) && pixel(170, 120, 0, 1, 0)
+                          && pixel(170, 110, 0, 0, 0) && pixel(410, 30, 0, 0, 5);
 
     // Synthetic two-color texture tests sprite UVs and the font-mask path without loading user assets.
     GLuint texture = 0;
@@ -417,18 +615,34 @@ bool Renderer::CheckMeshes()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     Image({texture, 2, 1}, 240, 20, 40, 40);
     Image({texture, 2, 1}, 290, 20, 40, 40, {1, 1, 1, 1}, true);
+    Flush();
+    const bool textureBatch = stats.worldCalls == 2 && stats.maxBatch >= 2;
     DrawTexture(texture, 1, 340, 20, 40, 40, {0, 1, 0, 1}, false, 0);
     SetOrigin({500, 100});
     Rect(0, 0, 20, 20, {0, 1, 0, 1});
     Image({texture, 2, 1}, 30, 0, 40, 20);
     SetOrigin({0, 0});
+    Flush();
     const bool textures = pixel(245, 30, 1, 0, 0) && pixel(275, 30, 0, 0, 1) && pixel(295, 30, 0, 0, 1)
                           && pixel(325, 30, 1, 0, 0) && pixel(345, 30, 0, 1, 0) && pixel(375, 30, 0, 0, 0)
                           && pixel(505, 105, 0, 1, 0) && pixel(535, 105, 1, 0, 0) && pixel(565, 105, 0, 0, 1);
     glDeleteTextures(1, &texture);
     EndScene();
 
+    Resize(1920, 1080);
+    glBindTexture(GL_TEXTURE_2D, sceneTexture);
+    GLint targetWidth = 0, targetHeight = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &targetWidth);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &targetHeight);
+    Begin({0, 0, 0, 1});
+    EndScene();
+    Text(20, 20, L"Fullscreen text / 전체화면", {1, 1, 1, 1}, 18, 300);
+    Flush();
+    const auto label = textCache.find(std::make_tuple(18, 300, std::wstring(L"Fullscreen text / 전체화면")));
+    bool resolution = targetWidth == 1920 && targetHeight == 1080 && textScale == 3 && label != textCache.end()
+                      && label->second.texture && label->second.height >= 54;
     Resize(960, 540);
+    resolution = resolution && textCache.empty() && textScale == 2;
     Begin({0, 0, 0, 1});
     // Crossing the batch limit must not replace static mesh buffers or lose instance order.
     for (int i = 0; i < 4100; ++i)
@@ -437,7 +651,8 @@ bool Renderer::CheckMeshes()
     }
     Ellipse(50, 130, 30, 20, {1, 0, 0, 1});
     Flush();
-    bool reused = pixel(25, 25, 0, 1, 0) && pixel(50, 130, 1, 0, 0);
+    bool reused = stats.worldCalls == 2 && stats.capacityBreaks == 1 && stats.meshCreates == 0 && pixel(25, 25, 0, 1, 0)
+                  && pixel(50, 130, 1, 0, 0);
     for (size_t i = 0; i < meshes.size(); ++i)
     {
         const auto& mesh = meshes[i];
@@ -465,23 +680,50 @@ bool Renderer::CheckMeshes()
     EndScene();
     counters = counters && stats.worldCalls == 1 && stats.uiCalls == 0 && stats.postCalls == (postReady ? 11u : 0u)
                && stats.instances == 1;
+    // Compare complete HDR images, including overlapping translucent shapes, across batching modes.
+    std::vector<float> batchedPixels(static_cast<size_t>(sceneW) * sceneH * 4), immediatePixels(batchedPixels.size());
+    const auto renderComparison = [&](bool enabled, std::vector<float>& pixels)
+    {
+        batching = enabled;
+        Begin({0, 0, 0, 1});
+        for (int i = 0; i < 100; ++i)
+        {
+            Rect(200.f + i, 200, 40, 40, {1, 0, 0, .35f});
+            Ellipse(220.f + i, 225, 30, 20, {0, 0, 1, .4f, 2});
+        }
+        Flush();
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+        glReadPixels(0, 0, sceneW, sceneH, GL_RGBA, GL_FLOAT, pixels.data());
+        const auto calls = stats.worldCalls;
+        EndScene();
+        return calls;
+    };
+    const auto batchedCalls = renderComparison(true, batchedPixels);
+    const auto immediateCalls = renderComparison(false, immediatePixels);
+    batching = true;
+    const bool batchOrder = batchedCalls == 1 && immediateCalls == 201 && batchedPixels == immediatePixels;
     const GLenum error = glGetError();
     post = saved;
+    Resize(savedViewport[2], savedViewport[3]);
     viewportX = savedViewport[0];
     viewportY = savedViewport[1];
     viewportW = savedViewport[2];
     viewportH = savedViewport[3];
     glViewport(viewportX, viewportY, viewportW, viewportH);
-    const bool passed = geometry && textures && reused && counters && error == GL_NO_ERROR;
+    const bool passed =
+        resolution && geometry && textures && textureBatch && reused && counters && batchOrder && error == GL_NO_ERROR;
     std::cout << "Mesh check " << (passed ? "PASS" : "FAILED") << ": geometry/order/emission=" << geometry
               << ", texture/flip/mask=" << textures << ", cache/batch/resize=" << reused
-              << ", render counters=" << counters << ", GL error=" << error << "\n";
+              << ", render counters=" << counters << ", texture batch=" << textureBatch
+              << ", batching/order equivalence=" << batchOrder << ", native resolution/text=" << resolution
+              << ", GL error=" << error << "\n";
     return passed;
 }
 
-const Sprite& Renderer::LoadSprite(const std::filesystem::path& file)
+const Sprite& Renderer::LoadSprite(const std::filesystem::path& file, bool trim, const std::vector<unsigned char>* encoded)
 {
-    const auto found = sprites.find(file);
+    const auto key = std::make_pair(file, trim);
+    const auto found = sprites.find(key);
     if (found != sprites.end())
     {
         return found->second;
@@ -491,7 +733,7 @@ const Sprite& Renderer::LoadSprite(const std::filesystem::path& file)
     if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
     {
         std::wcerr << L"Cannot initialize WIC for " << file.wstring() << L"\n";
-        return sprites.emplace(file, result).first->second;
+        return sprites.emplace(key, result).first->second;
     }
     {
         using Microsoft::WRL::ComPtr;
@@ -499,11 +741,21 @@ const Sprite& Renderer::LoadSprite(const std::filesystem::path& file)
         ComPtr<IWICBitmapDecoder> decoder;
         ComPtr<IWICBitmapFrameDecode> frame;
         ComPtr<IWICFormatConverter> converter;
+        ComPtr<IWICStream> memory;
         HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
         if (SUCCEEDED(hr))
         {
-            hr = factory->CreateDecoderFromFilename(
-                file.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder);
+            if (encoded)
+            {
+                hr = encoded->empty() || encoded->size() > 32 * 1024 * 1024 ? E_INVALIDARG : factory->CreateStream(&memory);
+                if (SUCCEEDED(hr)) hr = memory->InitializeFromMemory(const_cast<BYTE*>(encoded->data()), static_cast<DWORD>(encoded->size()));
+                if (SUCCEEDED(hr)) hr = factory->CreateDecoderFromStream(memory.Get(), nullptr, WICDecodeMetadataCacheOnLoad, &decoder);
+            }
+            else
+            {
+                hr = factory->CreateDecoderFromFilename(
+                    file.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder);
+            }
         }
         if (SUCCEEDED(hr))
         {
@@ -536,33 +788,10 @@ const Sprite& Renderer::LoadSprite(const std::filesystem::path& file)
             hr = converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(rgba.size()), rgba.data());
             if (SUCCEEDED(hr))
             {
-                // Trim only transparent padding during upload; the original generated PNG stays untouched.
-                UINT left = w, top = h, right = 0, bottom = 0;
-                for (UINT y = 0; y < h; ++y)
-                {
-                    for (UINT x = 0; x < w; ++x)
-                    {
-                        if (rgba[(static_cast<size_t>(y) * w + x) * 4 + 3] > 8)
-                        {
-                            left = (std::min)(left, x);
-                            top = (std::min)(top, y);
-                            right = (std::max)(right, x + 1);
-                            bottom = (std::max)(bottom, y + 1);
-                        }
-                    }
-                }
+                const auto region = FindTextureRegion(rgba, w, h, trim);
+                const UINT left = region.left, top = region.top, right = region.right, bottom = region.bottom;
                 if (right > left && bottom > top)
                 {
-                    if (left > 0)
-                    {
-                        --left;
-                    }
-                    if (top > 0)
-                    {
-                        --top;
-                    }
-                    right = (std::min)(w, right + 1);
-                    bottom = (std::min)(h, bottom + 1);
                     const UINT croppedW = right - left, croppedH = bottom - top;
                     std::vector<unsigned char> pixels(static_cast<size_t>(croppedW) * croppedH * 4);
                     for (UINT row = 0; row < croppedH; ++row)
@@ -613,7 +842,7 @@ const Sprite& Renderer::LoadSprite(const std::filesystem::path& file)
     {
         CoUninitialize();
     }
-    return sprites.emplace(file, result).first->second;
+    return sprites.emplace(key, result).first->second;
 }
 
 void Renderer::Image(const Sprite& sprite, float x, float y, float w, float h, Color tint, bool flip, float emission)
@@ -625,6 +854,26 @@ void Renderer::Image(const Sprite& sprite, float x, float y, float w, float h, C
     DrawTexture(sprite.texture, 2, x, y, w, h, tint, flip, emission);
 }
 
+void Renderer::ImageQuad(const Sprite& sprite, Point a, Point b, Point c, Point d, Color tint)
+{
+    if (!sprite.texture)
+    {
+        return;
+    }
+    PrepareBatch(2, sprite.texture, 0);
+    for (Point* point : {&a, &b, &c, &d})
+    {
+        point->x += drawOrigin.x;
+        point->y += drawOrigin.y;
+    }
+    instances.push_back({a, b, c, d, tint, 0});
+    if (!batching)
+    {
+        ++stats.immediateFlushes;
+        DrawInstances();
+    }
+}
+
 void Renderer::Resize(int width, int height)
 {
     width = (std::max)(1, width);
@@ -632,12 +881,25 @@ void Renderer::Resize(int width, int height)
     const float scale = (std::min)(width / 1280.f, height / 720.f);
     viewportW = (std::max)(1, static_cast<int>(1280 * scale));
     viewportH = (std::max)(1, static_cast<int>(720 * scale));
+    const int rasterScale = std::clamp(static_cast<int>(std::ceil(scale * 2)), 2, 6);
+    if (textScale != rasterScale)
+    {
+        Flush();
+        for (const auto& entry : textCache)
+        {
+            glDeleteTextures(1, &entry.second.texture);
+        }
+        textCache.clear();
+        textScale = rasterScale;
+    }
+    ResizeTargets(viewportW, viewportH);
     viewportX = (width - viewportW) / 2;
     viewportY = (height - viewportH) / 2;
 }
 
 void Renderer::Begin(Color background)
 {
+    worldActive = false;
     stats = {};
     uiPass = false;
     drawOrigin = {0, 0};
@@ -651,7 +913,7 @@ void Renderer::Begin(Color background)
     if (scenePass)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
-        glViewport(0, 0, 1280, 720);
+        glViewport(0, 0, sceneW, sceneH);
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
     }
@@ -669,31 +931,53 @@ void Renderer::Begin(Color background)
 
 void Renderer::Flush()
 {
+    if (!instances.empty())
+    {
+        ++stats.explicitFlushes;
+    }
     DrawInstances();
 }
 
-void Renderer::DrawInstances(int mode, GLuint texture, float emission)
+void Renderer::DrawInstances()
 {
     if (instances.empty())
     {
         return;
     }
-    const auto& mesh = meshes[static_cast<size_t>(batchMesh)];
+    const auto& mesh = meshes[0];
     glUseProgram(program);
-    glUniform1i(textured, mode);
+    glUniform1i(textured, batchMode);
     glUniform1i(sceneUniform, scenePass ? 1 : 0);
-    glUniform1f(emissionUniform, emission);
+    glUniform1f(emissionUniform, batchEmission);
     glBindVertexArray(mesh.vao);
     glBindBuffer(GL_ARRAY_BUFFER, instanceVbo);
     glBufferData(GL_ARRAY_BUFFER, instances.size() * sizeof(Instance), instances.data(), GL_STREAM_DRAW);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture);
+    glBindTexture(GL_TEXTURE_2D, batchTexture);
     glDrawArraysInstanced(GL_TRIANGLES, 0, mesh.count, static_cast<GLsizei>(instances.size()));
     ++(uiPass ? stats.uiCalls : stats.worldCalls);
     stats.instances += instances.size();
     stats.triangles += static_cast<size_t>(mesh.count / 3) * instances.size();
     stats.uploadBytes += instances.size() * sizeof(Instance);
+    stats.maxBatch = (std::max)(stats.maxBatch, instances.size());
     instances.clear();
+}
+
+void Renderer::PrepareBatch(int mode, GLuint texture, float emission)
+{
+    if (!instances.empty() && (batchMode != mode || batchTexture != texture || batchEmission != emission))
+    {
+        ++stats.materialBreaks;
+        DrawInstances();
+    }
+    if (instances.size() >= 4096)
+    {
+        ++stats.capacityBreaks;
+        DrawInstances();
+    }
+    batchMode = mode;
+    batchTexture = texture;
+    batchEmission = emission;
 }
 
 void Renderer::QueueMesh(MeshKind kind, Point a, Point b, Point c, Point d, Color color)
@@ -703,13 +987,14 @@ void Renderer::QueueMesh(MeshKind kind, Point a, Point b, Point c, Point d, Colo
         point->x += drawOrigin.x;
         point->y += drawOrigin.y;
     }
-    // Preserve painter's order: batch only consecutive uses of the same cached mesh.
-    if (batchMesh != kind || instances.size() >= 4096)
+    // Keep submission order; both shape kinds use the same persistent quad.
+    PrepareBatch(0, 0, 0);
+    instances.push_back({a, b, c, d, color, 0, kind == MeshKind::Ellipse ? 1.f : 0.f});
+    if (!batching)
     {
-        Flush();
+        ++stats.immediateFlushes;
+        DrawInstances();
     }
-    batchMesh = kind;
-    instances.push_back({a, b, c, d, color});
 }
 
 void Renderer::Quad(Point a, Point b, Point c, Point d, Color color)
@@ -753,12 +1038,12 @@ Renderer::TextImage Renderer::MakeText(const std::wstring& text, int size, int m
         0,
         0,
         0,
-        FW_MEDIUM,
+        FW_NORMAL,
         FALSE,
         FALSE,
         FALSE,
         DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS,
+        OUT_TT_PRECIS,
         CLIP_DEFAULT_PRECIS,
         ANTIALIASED_QUALITY,
         DEFAULT_PITCH,
@@ -826,40 +1111,56 @@ void Renderer::Text(float x, float y, const std::wstring& text, Color color, int
     {
         return;
     }
-    Flush();
     auto key = std::make_tuple(size, maxWidth, text);
     auto found = textCache.find(key);
     if (found == textCache.end())
     {
+        ++stats.textMisses;
         // ponytail: bounded whole-label cache; use a glyph atlas for production dialogue volume.
         if (textCache.size() >= 384)
         {
+            Flush(); // Pending instances may still reference a texture being evicted.
+            stats.textEvictions += textCache.size();
             for (const auto& entry : textCache)
             {
                 glDeleteTextures(1, &entry.second.texture);
             }
             textCache.clear();
         }
-        found = textCache.emplace(key, MakeText(text, size, maxWidth)).first;
+        found = textCache.emplace(key, MakeText(text, size * textScale, maxWidth * textScale)).first;
+    }
+    else
+    {
+        ++stats.textHits;
     }
     const TextImage& label = found->second;
     if (!label.texture)
     {
         return;
     }
-    DrawTexture(
-        label.texture, 1, x, y, static_cast<float>(label.width), static_cast<float>(label.height), color, false, 0);
+    DrawTexture(label.texture,
+        1,
+        x,
+        y,
+        static_cast<float>(label.width) / textScale,
+        static_cast<float>(label.height) / textScale,
+        color,
+        false,
+        0);
 }
 
 void Renderer::DrawTexture(
     GLuint texture, int mode, float x, float y, float w, float h, Color color, bool flip, float emission)
 {
-    Flush();
+    PrepareBatch(mode, texture, emission);
     x += drawOrigin.x;
     y += drawOrigin.y;
-    batchMesh = MeshKind::Quad;
     instances.push_back({{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}, color, flip ? 1.f : 0.f});
-    DrawInstances(mode, texture, emission);
+    if (!batching)
+    {
+        ++stats.immediateFlushes;
+        DrawInstances();
+    }
 }
 
 void Renderer::SetOrigin(Point origin)

@@ -1,0 +1,5 @@
+frame,frame_ms,fps,draw_calls,world,post,ui,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,mesh_creates,text_misses,batching,console_log,post_enabled,bloom,edge_blur,panel,seed,window_width,window_height,debug_overlay,character_art,exposure
+1,0,,3,1,1,1,0,0,2,0,0,1,1,0,1,0,0,0,123,1280,720,0,1,1.3
+2,10,100,3,1,1,1,0,0,2,0,0,2,1,0,1,0,0,0,123,1280,720,0,1,1.3
+3,30,33.3333,5,2,1,2,2,0,2,0,0,0,1,0,1,0,0,0,123,1280,720,0,1,1.3
+4,20,50,8,4,1,3,0,0,0,7,0,0,0,0,1,0,0,0,123,1280,720,0,1,1.3

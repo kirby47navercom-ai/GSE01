@@ -1,0 +1,293 @@
+{
+  "unique_meshes": 53,
+  "character_parts": 25,
+  "environment_meshes": 28,
+  "npc_records": 350,
+  "unique_appearances": 350,
+  "mesh_datablocks": 54,
+  "max_character_triangles": 2022,
+  "exported_glbs": 53,
+  "all_part_origins_zero": true,
+  "all_transforms_applied": true,
+  "roundtrip_glb_import": {
+    "status": "PASS",
+    "files": 53,
+    "checks": [
+      "mesh-node-name",
+      "triangle-count",
+      "finite-coordinates",
+      "nondegenerate-triangles",
+      "origin",
+      "bounds-roundtrip"
+    ],
+    "assets": [
+      {
+        "name": "chr-body-00-male",
+        "triangles": 736,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-body-01-female",
+        "triangles": 776,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-hair-00-short-crop",
+        "triangles": 138,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-hair-01-long-split",
+        "triangles": 246,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-hair-02-short-swept",
+        "triangles": 158,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-hair-03-long-tied",
+        "triangles": 230,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-upper-00-citizen-jacket",
+        "triangles": 272,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-upper-01-sentinel-armor",
+        "triangles": 372,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-upper-02-hunter-jerkin",
+        "triangles": 380,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-upper-03-merchant-coat",
+        "triangles": 420,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-upper-04-seeker-vestment",
+        "triangles": 295,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-lower-00-trousers",
+        "triangles": 120,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-lower-01-armored-greaves",
+        "triangles": 160,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-lower-02-split-robe",
+        "triangles": 126,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-feet-00-travel-boots",
+        "triangles": 232,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-feet-01-plate-boots",
+        "triangles": 232,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-accessory-00-satchel",
+        "triangles": 76,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-accessory-01-quiver",
+        "triangles": 148,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-accessory-02-memory-lantern",
+        "triangles": 192,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-accessory-03-scarf",
+        "triangles": 30,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-accessory-04-round-shield",
+        "triangles": 56,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-weapon-00-bow",
+        "triangles": 120,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-weapon-01-shortblade",
+        "triangles": 38,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-weapon-02-ledger",
+        "triangles": 68,
+        "status": "PASS"
+      },
+      {
+        "name": "chr-weapon-03-memory-staff",
+        "triangles": 68,
+        "status": "PASS"
+      },
+      {
+        "name": "env-building-00-reverie-inn",
+        "triangles": 861,
+        "status": "PASS"
+      },
+      {
+        "name": "env-building-01-village-house",
+        "triangles": 587,
+        "status": "PASS"
+      },
+      {
+        "name": "env-building-02-star-market",
+        "triangles": 839,
+        "status": "PASS"
+      },
+      {
+        "name": "env-building-03-garden-pavilion",
+        "triangles": 587,
+        "status": "PASS"
+      },
+      {
+        "name": "env-building-04-echo-theater",
+        "triangles": 949,
+        "status": "PASS"
+      },
+      {
+        "name": "env-building-05-dawn-warehouse",
+        "triangles": 587,
+        "status": "PASS"
+      },
+      {
+        "name": "env-building-06-mist-archive",
+        "triangles": 905,
+        "status": "PASS"
+      },
+      {
+        "name": "env-tree-00-broadleaf",
+        "triangles": 384,
+        "status": "PASS"
+      },
+      {
+        "name": "env-tree-01-cypress",
+        "triangles": 96,
+        "status": "PASS"
+      },
+      {
+        "name": "env-tree-02-memory-tree",
+        "triangles": 424,
+        "status": "PASS"
+      },
+      {
+        "name": "env-tree-03-stump",
+        "triangles": 48,
+        "status": "PASS"
+      },
+      {
+        "name": "env-plant-00-grass-tuft",
+        "triangles": 27,
+        "status": "PASS"
+      },
+      {
+        "name": "env-plant-01-fern",
+        "triangles": 81,
+        "status": "PASS"
+      },
+      {
+        "name": "env-plant-02-moon-flowers",
+        "triangles": 127,
+        "status": "PASS"
+      },
+      {
+        "name": "env-plant-03-shrub",
+        "triangles": 60,
+        "status": "PASS"
+      },
+      {
+        "name": "env-resource-00-small-rock",
+        "triangles": 20,
+        "status": "PASS"
+      },
+      {
+        "name": "env-resource-01-boulder",
+        "triangles": 80,
+        "status": "PASS"
+      },
+      {
+        "name": "env-resource-02-ore-outcrop",
+        "triangles": 140,
+        "status": "PASS"
+      },
+      {
+        "name": "env-resource-03-dream-crystal",
+        "triangles": 54,
+        "status": "PASS"
+      },
+      {
+        "name": "env-resource-04-log-pile",
+        "triangles": 144,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-00-contract-fountain",
+        "triangles": 216,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-01-memory-cache",
+        "triangles": 196,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-02-memory-altar",
+        "triangles": 76,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-03-street-lantern",
+        "triangles": 272,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-04-bench",
+        "triangles": 340,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-05-planter",
+        "triangles": 84,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-06-harbor-post",
+        "triangles": 84,
+        "status": "PASS"
+      },
+      {
+        "name": "env-prop-07-letter-box",
+        "triangles": 88,
+        "status": "PASS"
+      }
+    ]
+  },
+  "npc_references": "PASS: 350 unique IDs, 350 unique appearance tuples, all slot indices resolve",
+  "visual_review": "Blender rendered lineup, detail and environment catalog; 16 NPC samples; no game runtime"
+}

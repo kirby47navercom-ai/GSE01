@@ -1,0 +1,127 @@
+{
+  "status": "PASS",
+  "fps": 30,
+  "rig_count": 8,
+  "creature_count": 7,
+  "checks": [
+    {
+      "id": "npc",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 23,
+      "mesh_count": 25,
+      "max_skinned_roundtrip_bounds_error_m": 7e-07,
+      "minimum_sampled_vertex_z_m": 0,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    },
+    {
+      "id": "wolf",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 26,
+      "mesh_count": 1,
+      "max_skinned_roundtrip_bounds_error_m": 6e-07,
+      "minimum_sampled_vertex_z_m": -0.0001582,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    },
+    {
+      "id": "boar",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 26,
+      "mesh_count": 1,
+      "max_skinned_roundtrip_bounds_error_m": 5e-07,
+      "minimum_sampled_vertex_z_m": -0.0007763,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    },
+    {
+      "id": "bear",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 26,
+      "mesh_count": 1,
+      "max_skinned_roundtrip_bounds_error_m": 1.1e-06,
+      "minimum_sampled_vertex_z_m": -0.0015032,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    },
+    {
+      "id": "lynx",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 26,
+      "mesh_count": 1,
+      "max_skinned_roundtrip_bounds_error_m": 1e-06,
+      "minimum_sampled_vertex_z_m": -0.0023387,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    },
+    {
+      "id": "deer",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 26,
+      "mesh_count": 1,
+      "max_skinned_roundtrip_bounds_error_m": 1e-06,
+      "minimum_sampled_vertex_z_m": -0.0023333,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    },
+    {
+      "id": "ibex",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 26,
+      "mesh_count": 1,
+      "max_skinned_roundtrip_bounds_error_m": 5e-07,
+      "minimum_sampled_vertex_z_m": -0.0020766,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    },
+    {
+      "id": "hare",
+      "status": "PASS",
+      "clips": 12,
+      "bones": 26,
+      "mesh_count": 1,
+      "max_skinned_roundtrip_bounds_error_m": 5e-07,
+      "minimum_sampled_vertex_z_m": -0.0001322,
+      "numeric_contact": "PASS",
+      "loop_seams": "PASS",
+      "root_jump_and_turn": "PASS"
+    }
+  ],
+  "limitations": [
+    "No game build/runtime or runtime blending verification",
+    "Numerical contact checks on flat ground, not slopes or navigation",
+    "Visual review uses sample assemblies; no exhaustive clothing/accessory collision guarantee"
+  ],
+  "modular_skin_files": 25,
+  "total_animation_clips": 96,
+  "tolerances": {
+    "ik_reach_error_m": 1e-05,
+    "planted_foot_delta_per_frame_m": 1e-05,
+    "roundtrip_bounds_m": 0.0006,
+    "loop_matrix_or_bounds": 0.0001,
+    "sampled_ground_penetration_m": 0.003
+  },
+  "visual_evidence": [
+    "previews/rigged-roster.png",
+    "previews/npc-outfits.png",
+    "previews/walk.gif",
+    "previews/run.gif",
+    "previews/jump.gif",
+    "previews/turn.gif"
+  ],
+  "visual_review_scope": "8-character roster, rendered movement samples, 4 NPC outfit assemblies; loop previews have normalized cycle durations"
+}

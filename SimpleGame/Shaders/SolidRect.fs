@@ -2,6 +2,7 @@
 in vec2 v_UV;
 in vec4 v_Color;
 in float v_Emission;
+flat in float v_Shape;
 uniform sampler2D u_Texture;
 uniform int u_Textured; // 0: geometry, 1: font mask, 2: sRGB image
 uniform bool u_ScenePass;
@@ -10,6 +11,19 @@ out vec4 FragColor;
 
 void main()
 {
+    if (v_Shape > 0.5)
+    {
+        // Same inscribed 24-sided disk as the old triangle fan, on one cached quad.
+        // Fold to one octant; test its three edge normals without per-fragment trigonometry.
+        vec2 p = abs(v_UV * 2.0 - 1.0);
+        p = vec2(max(p.x, p.y), min(p.x, p.y));
+        float edge = max(dot(p, vec2(0.99144486, 0.13052619)),
+            max(dot(p, vec2(0.92387953, 0.38268343)), dot(p, vec2(0.79335334, 0.60876143))));
+        if (edge > 0.99144486)
+        {
+            discard;
+        }
+    }
     vec3 color = v_Color.rgb;
     float alpha = v_Color.a;
     if (u_ScenePass)

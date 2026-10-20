@@ -1,273 +1,339 @@
 #include "stdafx.h"
 #include "WorldActors.h"
 #include "SceneDrawing.h"
+#include "WorldPresentation.h"
 
 using namespace SceneStyle;
+using World3D::Primitive;
 
-void GroundActor::Draw(SceneContext& context) const
+namespace
 {
-    ScenePainter paint(context);
-    auto& game = context.game;
-    const Vec base = WorldPosition();
-    const float tint = (hash % 4) * .008f;
-    paint.Ground(base + Vec{320, 320},
-        640,
-        640,
-        game.dream ? Color{.065f + tint, .052f, .11f + tint, 1} : Color{.045f, .075f + tint, .095f + tint, 1});
-    paint.Ground(base + Vec{320, 420}, 640, 215, {.032f, .047f, .067f, 1});
-    paint.Ground(base + Vec{350, 320}, 95, 640, {.036f, .052f, .07f, 1});
-    for (int i = 0; i <= 640; i += 80)
-    {
-        paint.GroundLine(base + Vec{float(i), 0}, base + Vec{float(i), 640}, 1, {.13f, .22f, .27f, .18f});
-        paint.GroundLine(base + Vec{0, float(i)}, base + Vec{640, float(i)}, 1, {.13f, .22f, .27f, .18f});
-    }
-    paint.GroundLine(base + Vec{0, 303}, base + Vec{640, 303}, 3, Alpha(Emissive(game.dream ? Violet : Cyan), .5f));
-    paint.GroundLine(base + Vec{0, 535}, base + Vec{640, 535}, 2, Alpha(Cyan, .22f));
-    for (int i = 0; i < 8; ++i)
-    {
-        paint.Ground(base + Vec{30.f + i * 80, 422}, 32, 3, {.4f, .48f, .42f, .35f});
-    }
-}
+    const Color Stone{.48f, .43f, .40f, 1}, Brass{.66f, .49f, .25f, 1}, Roof{.18f, .23f, .28f, 1};
 
-void BuildingActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const auto& game = context.game;
-    auto* renderer = context.renderer;
-    Obstacle b = shape;
-    b.center = WorldPosition();
-    const Color neon = sanctuary ? (game.rescued ? Gold : Muted) : (game.dream ? Violet : Cyan);
-    const Vec left = b.center + Vec{-b.w / 2, b.d / 2}, right = b.center + Vec{b.w / 2, b.d / 2};
-    const Vec back = b.center + Vec{b.w / 2, -b.d / 2};
-    const Point p = paint.Screen(b.center);
-    if (p.x < -360 || p.x > 1580 || p.y < -160 || p.y > 1000)
+    void Shape(SceneContext& c, Primitive mesh, Vec p, float y, World3D::V3 size, Color color, float yaw = 0)
     {
-        return;
+        c.renderer->Shape3D(mesh, {p.x, y, p.y}, size, color, yaw);
     }
-    paint.Ground(b.center + Vec{30, 35}, b.w + 50, b.d + 60, {0, 0, 0, .22f});
-    renderer->Quad(paint.Screen(right),
-        paint.Screen(back),
-        paint.Screen(back, b.height),
-        paint.Screen(right, b.height),
-        {.035f, .056f, .089f, 1});
-    renderer->Quad(paint.Screen(left),
-        paint.Screen(right),
-        paint.Screen(right, b.height),
-        paint.Screen(left, b.height),
-        {.065f, .095f, .135f, 1});
-    paint.Ground(b.center, b.w, b.d, {.105f, .15f, .195f, 1}, b.height);
-    paint.GroundLine(left, right, 3, Emissive(neon), b.height);
-    paint.GroundLine(right, back, 2, Alpha(Emissive(neon), .6f), b.height);
-    for (int row = 0; row < 3; ++row)
+
+    void EnemyBody(SceneContext& c, Vec p, const Enemy& enemy, float height, const CharacterMotion& motion)
     {
-        for (int col = 0; col < 5; ++col)
+        const Vec facing = motion.attackTime > 0 || motion.speed > 1.5f ? motion.facing : Unit(c.game.player.pos - p);
+        const Color coat = enemy.flash > 0 ? Color{.65f, .24f, .25f, 1} : Color{.17f, .13f, .23f, 1};
+        const char* species = height > WorldPresentation::MonsterHeight ? "bear" : "wolf";
+        const float scale = height * .72f;
+        if (c.renderer->Model3D(species, {p.x, 0, p.y}, {scale, scale, scale}, std::atan2(facing.x, facing.y),
+                motion.speed > 1.5f ? "walk" : "idle", motion.speed > 1.5f ? motion.travel : c.game.clock,
+                enemy.flash > 0 ? Color{1.5f, .7f, .7f, 1} : Color{1, 1, 1, 1}, motion.travel * 80)) return;
+        c.renderer->Human3D(
+            p.x, p.y, height, facing.x, facing.y, motion.Phase(c.game.clock), coat, false, motion.Clip());
+        const float s = height / 72, yaw = std::atan2(facing.x, facing.y);
+        const Vec side{std::cos(yaw), -std::sin(yaw)};
+        for (float sign : {-1.f, 1.f})
         {
-            const Vec at = left + Vec{18.f + col * (b.w - 36) / 5, 0};
-            const Point window = paint.Screen(at, 24.f + row * 26);
-            renderer->Rect(window.x, window.y, 12, 10, Alpha(Emissive(neon), (col + row) % 3 ? .45f : .13f));
+            Shape(c, Primitive::Coat, p + side * (sign * 13 * s), height * .78f, {13 * s, 19 * s, 13 * s}, Brass, yaw);
+            Shape(c, Primitive::Coat, p + side * (sign * 7 * s), height * 1.03f, {4 * s, 16 * s, 4 * s}, Roof, yaw);
         }
     }
-    paint.Ground(b.center + Vec{0, -10}, b.w * .4f, b.d * .4f, {.05f, .075f, .105f, 1}, b.height + 4);
-    const Point aerial = paint.Screen(b.center + Vec{20, -15}, b.height + 8);
-    renderer->Line(aerial, {aerial.x, aerial.y - 28}, 2, Muted);
-    renderer->Ellipse(aerial.x, aerial.y - 28, 3, 3, Emissive(neon));
-    if (sanctuary)
+}
+
+void GroundActor::Draw(SceneContext& c) const
+{
+    ScenePainter paint(c);
+    const Vec base = WorldPosition();
+    paint.Ground(
+        base + Vec{320, 320}, 640, 640, c.game.dream ? Color{.13f, .10f, .19f, 1} : Color{.09f, .13f, .14f, 1}, -2);
+    paint.Ground(base + Vec{320, 420}, 640, 215, {.12f, .16f, .21f, 1});
+    paint.Ground(base + Vec{350, 320}, 95, 640, {.16f, .20f, .25f, 1}, .1f);
+    const Color trace = c.game.dream ? Color{.53f, .38f, .76f, 1, .30f} : Color{.07f, .56f, .62f, 1, .50f};
+    for (float edge : {319.f, 521.f})
     {
-        const Point door = paint.Screen(b.center + Vec{0, b.d / 2});
-        renderer->Rect(door.x - 16, door.y - 45, 32, 45, {.02f, .035f, .045f, 1});
-        renderer->Rect(door.x - 13, door.y - 41, 26, 37, Alpha(Emissive(neon, game.rescued ? 6.f : 1.f), .6f));
-        renderer->Text(door.x - 55, door.y - b.height + 7, L"마지막 불빛", neon, 19);
+        paint.GroundLine(base + Vec{0, edge}, base + Vec{640, edge}, 1.2f, trace, 1);
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        const Vec center = base + Vec{70.f + i * 160, 420};
+        paint.GroundLine(center - Vec{5, 0}, center + Vec{5, 0}, 2, trace, 1.3f);
+        paint.GroundLine(center + Vec{0, -5}, center + Vec{0, 5}, 2, trace, 1.3f);
+    }
+    for (int i = 0; i < 8; ++i)
+    {
+        paint.GroundLine(base + Vec{i * 80.f, 315}, base + Vec{i * 80.f, 525}, .8f, {.19f, .21f, .24f, 1});
+        paint.GroundLine(base + Vec{313, i * 80.f}, base + Vec{387, i * 80.f}, .8f, {.19f, .21f, .24f, 1});
+    }
+    for (float z : {313.f, 527.f})
+    {
+        paint.GroundLine(base + Vec{0, z}, base + Vec{640, z}, 3, Stone);
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+        const Vec p = base + Vec{70.f + i * 160, 590};
+        Shape(c, Primitive::Box, p, 1, {82, 6, 43}, Stone);
+        Shape(c, Primitive::Sphere, p, 12, {70, 25, 32}, {.13f, .25f, .19f, 1});
     }
 }
 
-void CacheActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const auto& game = context.game;
-    auto* renderer = context.renderer;
-    const Vec pos = WorldPosition();
-    const Point p = paint.Screen(pos);
-    renderer->Ellipse(p.x, p.y + 3, 22, 8, {0, 0, 0, .28f});
-    renderer->Rect(p.x - 14, p.y - 19, 28, 19, taken ? Color{.075f, .10f, .13f, 1} : Color{.07f, .25f, .29f, 1});
-    renderer->Rect(p.x - 15, p.y - 22, 30, 5, taken ? Muted : Emissive(Cyan));
-    if (!taken)
-    {
-        renderer->Rect(p.x - 2, p.y - 18, 4, 12, Emissive(Cyan));
-        renderer->Ellipse(p.x, p.y - 37 + std::sin(game.clock * 2) * 3, 3, 3, Emissive(Cyan));
-    }
-}
-
-void DroneActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const auto& game = context.game;
-    auto* renderer = context.renderer;
-    Enemy e = state;
-    e.pos = WorldPosition();
-    const Point p = paint.Screen(e.pos);
-    const float bob = std::sin(game.clock * 3 + e.pos.x) * 3;
-    renderer->Ellipse(p.x, p.y + 3, 20, 7, {0, 0, 0, .4f});
-    renderer->Line({p.x - 27, p.y - 27 + bob}, {p.x + 27, p.y - 27 + bob}, 4, Muted);
-    renderer->Ellipse(p.x - 25, p.y - 27 + bob, 12, 4, Emissive(Red));
-    renderer->Ellipse(p.x + 25, p.y - 27 + bob, 12, 4, Emissive(Red));
-    renderer->Quad({p.x - 15, p.y - 37 + bob},
-        {p.x + 15, p.y - 37 + bob},
-        {p.x + 11, p.y - 17 + bob},
-        {p.x - 11, p.y - 17 + bob},
-        e.flash > 0 ? White : Color{.2f, .12f, .18f, 1});
-    renderer->Rect(p.x - 6, p.y - 30 + bob, 12, 4, Emissive(Red));
-    renderer->Rect(p.x - 20, p.y - 52, 40, 3, Ink);
-    renderer->Rect(p.x - 20, p.y - 52, 40 * e.hp / 60.f, 3, Red);
-}
-
-void PlayerActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const auto& game = context.game;
-    auto* renderer = context.renderer;
-    if (game.dash > 0)
-    {
-        const Point p = paint.Screen(WorldPosition());
-        renderer->Line(paint.Screen(WorldPosition() - game.dashDirection * 85), p, 18, Alpha(Emissive(Cyan), .2f));
-    }
-    paint.Person(
-        WorldPosition(), game.invulnerable > 0 ? White : Cyan, game.player.distance * .06f, game.player.facing, true);
-    if (game.attack > 0)
-    {
-        renderer->Line(paint.Screen(WorldPosition(), 28),
-            paint.Screen(WorldPosition() + game.shotDirection * 28, 28),
-            4,
-            Emissive(Cyan));
-    }
-}
-
-void TerminalActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    auto* renderer = context.renderer;
-    const Point p = paint.Screen(WorldPosition());
-    renderer->Ellipse(p.x, p.y + 2, 42, 16, {0, 0, 0, .3f});
-    renderer->Rect(p.x - 18, p.y - 65, 36, 65, {.09f, .09f, .17f, 1});
-    renderer->Rect(p.x - 14, p.y - 60, 28, 28, Emissive(Violet));
-    renderer->Rect(p.x - 9, p.y - 51, 18, 3, Ink);
-    renderer->Rect(p.x - 9, p.y - 43, 12, 3, Ink);
-    renderer->Text(p.x - 45, p.y - 90, L"등가교환", Violet, 17);
-}
-
-void CitizenActor::Draw(SceneContext& context) const
-{
-    ScenePainter(context).Person(WorldPosition(), context.game.rescued ? Gold : Muted, 0, {1, 0});
-}
-
-void EchoActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const auto& game = context.game;
-    auto* renderer = context.renderer;
-    const auto& heroineSprite = context.heroineSprite;
-    const bool useCharacterArt = context.useCharacterArt;
-    const auto& e = state;
-    Color color = e.role == Role::Guardian ? Green : e.role == Role::Hunter ? Red : Violet;
-    if (game.secretFound)
-    {
-        paint.Ring(WorldPosition(), 27, Emissive(Gold));
-    }
-    paint.Person(WorldPosition(), color, e.phase * 3, e.memory.facing, false, true);
-    const Point p = paint.Screen(WorldPosition());
-    renderer->Text(p.x - 42,
-        p.y - (useCharacterArt && heroineSprite.texture ? 132.f : 82.f),
-        L"#" + std::to_wstring(e.memory.id) + L" " + RoleName(e.role),
-        color,
-        16);
-}
-
-void DropActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const auto& game = context.game;
-    auto* renderer = context.renderer;
-    Drop drop = state;
-    drop.pos = WorldPosition();
-    const Point p = paint.Screen(drop.pos);
-    const Color color = DropColor(drop.kind);
-    const float y = p.y - 12 + std::sin(game.clock * 3 + drop.pos.x) * 2;
-    renderer->Ellipse(p.x, p.y, 10, 4, {0, 0, 0, .3f});
-    switch (drop.kind)
-    {
-    case DropKind::Soul:
-        renderer->Quad({p.x, y - 7}, {p.x + 5, y}, {p.x, y + 7}, {p.x - 5, y}, Emissive(color));
-        break;
-    case DropKind::Weapon:
-        renderer->Rect(p.x - 8, y - 4, 16, 8, Emissive(color));
-        renderer->Rect(p.x - 2, y - 9, 4, 18, Emissive(color));
-        break;
-    case DropKind::Heal:
-        renderer->Rect(p.x - 7, y - 7, 14, 14, {.05f, .16f, .12f, 1});
-        renderer->Rect(p.x - 2, y - 6, 4, 12, Emissive(color));
-        renderer->Rect(p.x - 6, y - 2, 12, 4, Emissive(color));
-        break;
-    case DropKind::Magnet:
-        renderer->Line({p.x - 6, y - 7}, {p.x - 6, y + 5}, 4, Emissive(color));
-        renderer->Line({p.x + 6, y - 7}, {p.x + 6, y + 5}, 4, Emissive(color));
-        renderer->Line({p.x - 6, y + 5}, {p.x + 6, y + 5}, 4, Emissive(color));
-        break;
-    }
-    if (Length(drop.pos - game.player.pos) < 110)
-    {
-        renderer->Text(p.x - 24, y - 28, DropName(drop.kind), color, 13);
-    }
-}
-
-void BossActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    auto* renderer = context.renderer;
-    Enemy boss = state;
-    boss.pos = WorldPosition();
-    const Point p = paint.Screen(boss.pos);
-    renderer->Ellipse(p.x, p.y + 3, 48, 18, {0, 0, 0, .45f});
-    renderer->Quad({p.x - 34, p.y - 68},
-        {p.x + 34, p.y - 68},
-        {p.x + 45, p.y - 16},
-        {p.x - 45, p.y - 16},
-        boss.flash > 0 ? White : Color{.18f, .08f, .13f, 1});
-    renderer->Rect(p.x - 28, p.y - 56, 56, 10, Emissive(Red));
-    renderer->Line({p.x - 50, p.y - 47}, {p.x - 34, p.y - 20}, 9, Emissive(Gold));
-    renderer->Line({p.x + 50, p.y - 47}, {p.x + 34, p.y - 20}, 9, Emissive(Gold));
-    renderer->Text(p.x - 64, p.y - 96, L"폐기장 감시자", Red, 19);
-}
-
-void ProjectileActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    context.renderer->Line(
-        paint.Screen(WorldPosition() - direction * 13, 28), paint.Screen(WorldPosition(), 28), 4, Emissive(Cyan));
-}
-
-void RingActor::Draw(SceneContext& context) const
-{
-    ScenePainter(context).Ring(WorldPosition(), radius, color, width);
-}
-
-void TelegraphActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const Point p = paint.Screen(WorldPosition());
-    context.renderer->Ellipse(p.x, p.y, radius, radius * .52f, {.95f, .18f, .22f, .14f});
-    paint.Ring(WorldPosition(), radius, Red, 3);
-    paint.Ring(WorldPosition(), radius * progress, Gold, 2);
-}
-
-void SecretActor::Draw(SceneContext& context) const
-{
-    ScenePainter paint(context);
-    const Point p = paint.Screen(WorldPosition(), 25);
-    paint.Ring(WorldPosition(), 30, Emissive(Gold), 2);
-    context.renderer->Text(p.x - 17, p.y - 16, L"XIII", Emissive(Gold), 22);
-}
-
-void RainActor::Draw(SceneContext& context) const
+void BuildingActor::Draw(SceneContext& c) const
 {
     const Vec p = WorldPosition();
-    context.renderer->Line({p.x, p.y}, {p.x - 5, p.y + 17}, 1, Alpha(context.game.dream ? Violet : Muted, .14f));
+    const float w = shape.w, d = shape.d;
+    const float h = homeSlot >= 0 ? std::max(shape.height, WorldPresentation::HeroHeight * 2.2f)
+                                 : std::max(shape.height * 1.35f, WorldPresentation::HeroHeight * 5.5f);
+    const Vec camera = c.game.camera, player = c.game.player.pos;
+    const bool occludes = World3D::SegmentHitsBox(
+        {player.x, 40, player.y}, {camera.x + 220, 720, camera.y + 900}, {p.x, h * .5f, p.y}, {w, h, d});
+    const Color tint = c.game.dream ? Color{.90f, .86f, 1, 1} : Color{1, 1, 1, 1};
+    const int village = VillageAt(p);
+    const char* villageBuildings[] = {"env-building-00-reverie-inn", "env-building-00-reverie-inn",
+        "env-building-03-garden-pavilion", "env-building-02-star-market", "env-building-04-echo-theater",
+        "env-building-05-dawn-warehouse", "env-building-06-mist-archive"};
+    const std::string asset = homeSlot >= 0 ? "env-building-01-village-house"
+        : village >= 0 ? villageBuildings[village] : "env-building-00-reverie-inn";
+    c.renderer->Building3D(p.x, p.y, w, d, h, occludes ? Alpha(tint, .22f) : tint, asset,
+        homeSlot >= 0 && homeSlot % 4 >= 2 ? 3.14159265f : 0.f);
+    if (homeSlot >= 0)
+    {
+        const int village = VillageAt(p);
+        const Resident* owner = nullptr;
+        for (const auto& npc : c.game.residents)
+        {
+            if (npc.villageId == village && npc.homeSlot == homeSlot)
+            {
+                owner = &npc;
+                break;
+            }
+        }
+        const Vec door = HomeDoor(village, homeSlot, c.game.seed);
+        const Color light = owner ? Color{.84f, .64f, .30f, 1, .25f} : Color{.20f, .27f, .31f, 1};
+        Shape(c, Primitive::Box, door, 1, {28, 2, 20}, light);
+    }
+    const uint32_t variant = CellHash(CellAt(p), c.game.seed + static_cast<uint32_t>(w));
+    const Color metal{.12f, .18f, .22f, occludes ? .22f : 1.f};
+    const Color neon =
+        Alpha((variant & 1) ? Color{.10f, .70f, .78f, 1, .65f} : Color{.68f, .22f, .49f, 1, .50f}, metal.a);
+    // Physical equipment stays on the roof; non-colliding holograms remain above walking height.
+    for (float sign : {-1.f, 1.f})
+    {
+        Shape(c, Primitive::Box, p + Vec{sign * w * .30f, 0}, h * .82f, {w * .15f, 18, d * .22f}, metal);
+        Shape(c, Primitive::Box, p + Vec{sign * w * .30f, 0}, h * .82f + 10, {w * .16f, 2, d * .24f}, Roof);
+        c.renderer->Beam3D(
+            {p.x + sign * w * .45f, 20, p.y + d * .49f}, {p.x + sign * w * .45f, h * .65f, p.y + d * .49f}, 1.3f, neon);
+    }
+    c.renderer->Beam3D({p.x + w * .28f, h * .81f, p.y}, {p.x + w * .28f, h + 22, p.y}, 1.5f, metal);
+    const Vec signPos = p + Vec{w * .26f, d * .51f};
+    // A small, readable circuit glyph rather than an empty luminous rectangle.
+    c.renderer->Beam3D({signPos.x, 70, signPos.y}, {signPos.x, 103, signPos.y}, 1.5f, neon);
+    c.renderer->Beam3D({signPos.x - 7, 103, signPos.y}, {signPos.x + 4, 103, signPos.y}, 1.5f, neon);
+    for (float y : {70.f, 86.f, 103.f})
+    {
+        c.renderer->Beam3D({signPos.x + 10, y, signPos.y}, {signPos.x + 20, y, signPos.y}, 1.5f, neon);
+    }
+    c.renderer->Beam3D({signPos.x + 20, 70, signPos.y}, {signPos.x + 20, 103, signPos.y}, 1.5f, neon);
+    if (c.game.dream)
+    {
+        const float drift = std::sin(c.game.clock * .45f + (variant % 19)) * 5;
+        for (float sign : {-1.f, 1.f})
+        {
+            Shape(c,
+                Primitive::Box,
+                p + Vec{sign * w * .16f, 0},
+                h + 25 + sign * drift,
+                {w * .17f, 3, d * .20f},
+                {.45f, .54f, .79f, .45f, .15f},
+                sign * .4f);
+        }
+        Shape(c, Primitive::Coat, p, h + 46 + drift, {8, 17, 8}, {.67f, .57f, .35f, .8f, .12f}, c.game.clock * .15f);
+    }
+}
+
+void CacheActor::Draw(SceneContext& c) const
+{
+    const Vec p = WorldPosition();
+    const Color body = taken ? Roof : Color{.14f, .25f, .27f, 1};
+    Shape(c, Primitive::Box, p, 10, {32, 20, 23}, body);
+    Shape(c, Primitive::Cylinder, p, 20, {32, 12, 23}, body);
+    for (float x : {-12.f, 12.f})
+    {
+        Shape(c, Primitive::Box, p + Vec{x, 0}, 13, {3, 24, 24}, Brass);
+    }
+    Shape(c, Primitive::Box, p + Vec{0, 12}, 13, {5, 7, 2}, Brass);
+}
+
+void DroneActor::Draw(SceneContext& c) const
+{
+    EnemyBody(c, WorldPosition(), state, WorldPresentation::MonsterHeight, motion);
+}
+
+void BossActor::Draw(SceneContext& c) const
+{
+    EnemyBody(c, WorldPosition(), state, WorldPresentation::BossHeight, motion);
+}
+
+void PlayerActor::Draw(SceneContext& c) const
+{
+    ScenePainter(c).Person(WorldPosition(),
+        {.22f, .28f, .40f, 1},
+        motion.Phase(c.game.clock),
+        motion.attackTime > 0 ? motion.facing : c.game.player.facing,
+        true,
+        false,
+        nullptr,
+        motion.Clip());
+    if (c.game.dash > 0)
+    {
+        ScenePainter(c).GroundLine(
+            WorldPosition() - c.game.dashDirection * 60, WorldPosition(), 4, Alpha(Cyan, .25f), 12);
+    }
+    if (c.game.attack > 0)
+    {
+        ScenePainter(c).GroundLine(
+            WorldPosition(), WorldPosition() + c.game.shotDirection * 28, 3, Emissive(Cyan, .25f), 28);
+    }
+}
+
+void TerminalActor::Draw(SceneContext& c) const
+{
+    const Vec p = WorldPosition();
+    Shape(c, Primitive::Cylinder, p, 4, {40, 8, 40}, Stone);
+    Shape(c, Primitive::Coat, p, 26, {28, 38, 28}, Roof);
+    Shape(c, Primitive::Sphere, p, 53, {24, 24, 24}, Brass);
+    Shape(c, Primitive::Sphere, p, 54, {17, 17, 17}, {.25f, .44f, .46f, 1, .12f});
+}
+
+void CitizenActor::Draw(SceneContext& c) const
+{
+    ScenePainter(c).Person(WorldPosition(), {.33f, .26f, .19f, 1}, motion.Phase(c.game.clock), {1, 0},
+        false, false, nullptr, CharacterClip::Idle, -1);
+}
+
+void EchoActor::Draw(SceneContext& c) const
+{
+    ScenePainter(c).Person(WorldPosition(),
+        {.42f, .37f, .64f, .65f},
+        motion.Phase(c.game.clock),
+        motion.speed > 1.5f || motion.attackTime > 0 ? motion.facing : state.memory.facing,
+        false,
+        true,
+        nullptr,
+        motion.Clip(),
+        -2);
+}
+
+void ResidentActor::Draw(SceneContext& c) const
+{
+    const Color coats[] = {{.19f, .32f, .28f, 1}, {.37f, .18f, .22f, 1}, {.40f, .30f, .19f, 1}, {.31f, .25f, .42f, 1}};
+    ScenePainter(c).Person(WorldPosition(),
+        state.body.flash > 0 ? White : coats[static_cast<int>(state.job)],
+        motion.Phase(c.game.clock + state.id * .3f),
+        motion.facing,
+        false,
+        false,
+        &c.residentSprites[static_cast<size_t>(state.job)],
+        motion.Clip(),
+        state.id);
+}
+
+void DropActor::Draw(SceneContext& c) const
+{
+    const float bob = std::sin(c.game.clock * 3 + WorldPosition().x) * 2;
+    Shape(c,
+        state.kind == DropKind::Soul ? Primitive::Coat : Primitive::Box,
+        WorldPosition(),
+        10 + bob,
+        state.kind == DropKind::Weapon ? World3D::V3{15, 5, 5} : World3D::V3{9, 12, 9},
+        Emissive(DropColor(state.kind), .12f),
+        c.game.clock);
+}
+
+void ProjectileActor::Draw(SceneContext& c) const
+{
+    ScenePainter(c).GroundLine(WorldPosition() - direction * 13, WorldPosition(), 3, Emissive(Cyan, .3f), 28);
+}
+
+void RingActor::Draw(SceneContext& c) const
+{
+    ScenePainter(c).Ring(WorldPosition(), radius, color, width);
+}
+
+void TelegraphActor::Draw(SceneContext& c) const
+{
+    Shape(c, Primitive::Cylinder, WorldPosition(), .4f, {radius * 2, .3f, radius * 2}, {.8f, .15f, .18f, .14f});
+    ScenePainter(c).Ring(WorldPosition(), radius, Red, 2);
+    ScenePainter(c).Ring(WorldPosition(), radius * progress, Gold, 1);
+}
+
+void SecretActor::Draw(SceneContext& c) const
+{
+    Shape(c, Primitive::Coat, WorldPosition(), 35, {12, 28, 12}, Brass, c.game.clock * .3f);
+    ScenePainter(c).Ring(WorldPosition(), 24, Alpha(Gold, .4f));
+}
+
+void RainActor::Draw(SceneContext& c) const
+{
+    if (!c.game.dream)
+    {
+        const Vec p = WorldPosition();
+        const float y = 35 + std::fmod(std::fmod(c.game.clock * 95 + p.x, 150.f) + 150.f, 150.f);
+        c.renderer->Beam3D({p.x, y, p.y}, {p.x - 2, y - 11, p.y}, .6f, {.25f, .45f, .55f, .18f});
+        return;
+    }
+    Shape(c,
+        Primitive::Sphere,
+        WorldPosition(),
+        65 + std::sin(c.game.clock + WorldPosition().x) * 35,
+        {1.8f, 1.8f, 1.8f},
+        {.65f, .53f, .32f, .35f, .15f});
+}
+
+void DreamLandmarkActor::Draw(SceneContext& c) const
+{
+    const Vec p = WorldPosition();
+    if (kind == 0)
+    {
+        Shape(c, Primitive::Cylinder, p, 3, {116, 6, 116}, Stone);
+        Shape(c, Primitive::Cylinder, p, 9, {102, 6, 102}, Brass);
+        Shape(c, Primitive::Cylinder, p, 12, {92, 2, 92}, {.19f, .36f, .43f, .85f});
+        Shape(c, Primitive::Coat, p, 30, {18, 36, 18}, Stone);
+        Shape(c, Primitive::Cylinder, p, 49, {55, 6, 55}, Brass);
+        Shape(c, Primitive::Sphere, p, 62, {20, 24, 20}, Stone);
+        for (int i = 0; i < 8; ++i)
+        {
+            const float a = i * .785398f;
+            c.renderer->Beam3D(
+                {p.x, 49, p.y}, {p.x + std::cos(a) * 36, 13, p.y + std::sin(a) * 36}, 1.2f, {.35f, .60f, .65f, .65f});
+        }
+        if (c.game.dream)
+        {
+            const float y = 104 + std::sin(c.game.clock * .4f) * 3;
+            c.renderer->Shape3D(
+                Primitive::Cylinder, {p.x, y, p.y}, {34, 2, 34}, {.15f, .18f, .30f, .75f}, 0, 1.5707963f);
+            for (int i = 0; i < 12; ++i)
+            {
+                const float angle = i * 6.2831853f / 12;
+                c.renderer->Beam3D({p.x + std::sin(angle) * 13, y + std::cos(angle) * 13, p.y + 1.2f},
+                    {p.x + std::sin(angle) * 15, y + std::cos(angle) * 15, p.y + 1.2f},
+                    .7f,
+                    {.75f, .66f, .42f, .8f, .15f});
+            }
+            const float angle = c.game.clock * .08f;
+            c.renderer->Beam3D(
+                {p.x, y, p.y + 1.5f}, {p.x + std::sin(angle) * 11, y + std::cos(angle) * 11, p.y + 1.5f}, .9f, Gold);
+            c.renderer->Beam3D({p.x, y, p.y + 1.5f},
+                {p.x + std::sin(angle * .2f) * 7, y + std::cos(angle * .2f) * 7, p.y + 1.5f},
+                1.2f,
+                Gold);
+        }
+    }
+    else
+    {
+        Shape(c, Primitive::Cylinder, p, 4, {50, 8, 50}, Stone);
+        Shape(c, Primitive::Coat, p, 30, {24, 48, 24}, Roof);
+        Shape(c, Primitive::Sphere, p, 57, {22, 22, 22}, Brass);
+        Shape(c,
+            Primitive::Coat,
+            p,
+            83 + std::sin(c.game.clock) * 2,
+            {12, 20, 12},
+            {.44f, .37f, .62f, 1, .08f},
+            c.game.clock * .2f);
+    }
 }

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PROJECT 13 · 월드 모니터</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="identity"><span class="project">P13</span><div><h1>월드 모니터</h1><p class="subtitle">주민 · 거점 · 사건</p></div></div>
+    <div class="connection"><span id="connection" role="status">연결 대기</span><p id="clock">게임을 실행하면 관측을 시작해요.</p><a href="/api/state" target="_blank" rel="noopener">원본 JSON 보기 ↗</a></div>
+  </header>
+  <main>
+    <p id="notice" class="notice" role="status">JSON 수신 대기 · 포커스와 관계없이 월드를 갱신합니다.</p>
+    <section aria-label="월드 주요 지표" id="metrics" class="metrics"></section>
+    <section><div class="section-heading"><h2>거점 현황</h2><span>마을 이름을 선택해 주민 목록 필터링</span></div><div class="table-scroll"><table class="village-table"><caption class="sr-only">마을별 인구와 경제 상태</caption><thead><tr><th>마을</th><th>상태</th><th>활동 / 주민</th><th>부상 / 적대</th><th>자산</th><th>꿈결</th><th>깨달음</th><th>배경 분위기</th></tr></thead><tbody id="villages"></tbody></table></div></section>
+    <section class="resident-section">
+      <div class="section-heading"><h2>주민 목록</h2><span id="population">—</span></div>
+      <div class="filters">
+        <label>이름 / 번호 <input id="search" type="search" placeholder="주민 찾기" autocomplete="off"></label>
+        <label>소속 마을 <select id="village-filter"><option value="">모든 마을</option></select></label>
+        <label>직업 <select id="job-filter"><option value="">모든 직업</option><option>사냥꾼</option><option>약탈자</option><option>상인</option><option>구도자</option></select></label>
+        <label>상태 <select id="state-filter"><option value="">모든 상태</option><option value="reform">재형성 중</option><option value="hostile">적대</option><option value="injured">체력 50% 미만</option></select></label>
+      </div>
+      <div class="table-scroll"><table><caption class="sr-only">실시간 주민 상태. 소속 마을별로 필터링할 수 있어요.</caption><thead><tr><th>주민</th><th>소속 / 현 위치</th><th>직업 / 행동</th><th>체력</th><th>자산</th><th>꿈결</th><th>깨달음</th><th>약탈 성향</th><th>관측된 목격담</th></tr></thead><tbody id="npcs"></tbody></table></div>
+      <p id="empty" class="empty">JSON 연결을 기다리고 있어요.</p>
+    </section>
+    <div class="lower-grid">
+      <section><div class="section-heading"><h2>사건 로그</h2><select id="event-filter" aria-label="사건 종류"><option value="">모든 사건</option><option value="violence">습격 / 꿈체 붕괴</option><option value="death">플레이어 사망</option><option value="rumor">소문 / 소식</option><option value="letter">편지 도착</option><option value="migration">이사</option><option value="trade">거래</option><option value="rebirth">재형성</option><option value="hunt">사냥</option><option value="insight">깨달음</option><option value="story">스토리</option></select></div><p class="subtitle">최근 256건 · 수집 기록: Logs/*-events.jsonl</p><ol id="events" class="events"></ol></section>
+      <aside><section><h2>렌더링 / 진단</h2><dl id="performance"></dl><p class="subtitle">마지막 렌더 샘플 기준. CPU draw+swap은 GPU 시간이 아닙니다.</p></section><section><h2>전승 / 스토리 NPC</h2><ul id="echoes" class="echoes"></ul></section><section><h2>현재 플레이어</h2><dl id="player"></dl></section></aside>
+    </div>
+  </main>
+  <footer>127.0.0.1 · 읽기 전용 · 포커스 이탈 / 최소화 시에도 월드 갱신 · 명시적인 게임 메뉴에서는 정지</footer>
+</body>
+</html>

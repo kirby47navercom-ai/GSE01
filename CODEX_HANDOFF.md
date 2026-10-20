@@ -1,0 +1,99 @@
+# 작업 인계 — 2026-10-20
+
+## 최신: Blender GLB / 공용 스켈레톤 / 모델 카탈로그 로더
+
+- 사용자 요청: Assets/Models와 모델링·리깅 인계 MD를 기준으로 추가 자산 및 스켈레탈 애니메이션 로더 구현. 기존 모델 원본·제작 README·저장 파일은 수정하지 않는다. 빌드·테스트·게임/Blender 실행·화면 검증은 사용자 담당이다.
+- GltfAsset.cpp/h: cgltf1.15 기반 GLB 검증, 메시/재질/내장 PNG·JPEG/노드·스킨·inverse bind·이름 있는 클립. LINEAR/STEP/CUBICSPLINE CPU 샘플 및 fps 기반 동적 GPU 포즈 아틀라스. 출력 실패 보존과 자원 상한 적용. 고정24프레임 경로는 기존 전용 모델에만 남긴다.
+- ModelCatalog.cpp/h: npc-parts.json의 NPC ID350명·슬롯·선형 색상, Rigged 명세의12클립/루프/속도와 몹7종, 추가GLB 발견. Source/previews 제외. npc 공용 번들의 대안 파트를 동시에 모두 그리지 않는다.
+- WorldModelAssets.cpp: 공용 파트·포즈 캐시/인스턴싱, 누락 번들의 개별 파트 본 이름·바인드 검사와 공용 리그 재바인딩, 그림자와 본 장면에 같은 포즈. 모델 업로드 실패는 로그+기존 모델 대체 경로. Renderer의 WIC 경로에 내장 이미지 메모리 디코딩 추가.
+- 기존 NPC/플레이어/오르페/전승자/주택 표시 연결. 일반 적은 늑대, 보스는 곰의 시각 모델을 사용하며 전투/스폰 규칙은 유지한다. 다른 동물·건물·자연물도 로딩/명명 호출 가능하나 새로운 배치/행동/충돌은 추가하지 않는다.
+- Renderer::Character3D(NPC ID, position, height, yaw, clipName, seconds)와 Model3D(assetID, position, scale, yaw, clipName, seconds, tint, travelled) 제공. jump/turn 루트는 시각 포즈에 남기며 물리/회전 중복 적용 금지. 블렌드 트리/리타기팅/핫 리로드 없음.
+- 프로젝트 소스와 GLB/JSON 재귀 배포, 라이선스 복사 연결. 신규 의존은 cgltf1.15/nlohmann-json3.12.0 고정 헤더와 MIT 원문이며 Dependencies/AssetLoading/README.md에 출처 기록.
+- ModelAssetTests.cpp 및 --asset-self-test 진입점 추가. 작성만 했고 모든 테스트·빌드·실행은 미실시. 코드/입력 메타데이터 읽기만 수행했으며 로딩 성공·GPU/FPS를 검증했다고 보고하면 안 된다. 주요 계약/사용법/제한: docs/MODEL_LOADER.md.
+- 다음 확인: 사용자 x64 빌드 → --asset-self-test → 실제 NPC 파트/색상/걷기·그림자와 몹 표시. 기존 3×3 연결성 FAIL은 별개로 유지한다. 기존 미커밋 변경 보존, 커밋/푸시 없음. 반복 실패 조사가 아니므로 DEBUG_HANDOFF.md 미작성.
+
+## 최신: 마을 확대 / 350명 / 주택 / 편지와 이주
+
+- 단계: 기존 C++/OpenGL 프로토타입 기능 확장. 사용자 지시로 빌드·테스트 실행·게임 실행·결과 화면 검증은 하지 않는다.
+- 마을 7개, 각 5×3청크(3200×1920), 초기 50명/전체 350명, 집 60채/마을. 기존 72명의 ID·이름은 보존한다. 인접 마을 경계 간 12160 단위 = 기본 속도205에서 약59.3초(계산값). 중심 간 시간은 더 길다.
+- VillageSociety.cpp: 지역 소식, 지연 우편(최대42통), 상인 왕복 방문, 근접 정보 전달, 직업·성향·받은 소식 기반 이주, 빈집 예약과 도착 시 소속 변경. 인구는 예약을 고려해45~55명 유지. 화면 밖 주민도 기존 틱에서 이동한다.
+- Buildings/HomeDoor/HouseSlot을 충돌·표시·NPC 자택의 공통 기준으로 연결. 기존 모델을 낮춘 주택과 현관 표시를 재사용. 자택 회복/일상 귀가, 마을 밖 사냥 지점, 시장 출근을 적용한다. 집 내부는 없다.
+- N 수첩은 현재 소속을 조회하며 12명씩 [ / ] 페이지. I 대화와 외부 모니터에 주소·소식·목적지 추가. 마을 7개/소식/이주와 SceneGraph 검사의 소스를 갱신했다.
+- GamePersistence v5: 소속·주택·예약·이주/방문·개방성·알려진 소식·편지를 보존. v2/v3/v4 읽기와 옛72명 위치/상태 변환. 기존 실제 저장 파일은 건드리지 않았다. 구 실행 파일은 v5를 읽지 못한다.
+- 중요 파일: Game.h, Game.cpp, Farming.cpp, DreamWorld.cpp, VillageSociety.cpp, GamePersistence.cpp, GameScene.cpp, WorldActors.cpp/h, UIActors.cpp, Monitoring.cpp, 테스트/프로젝트 파일, tools/monitor. 상세 계약: docs/VILLAGE_EXPANSION.md.
+- 검증: 소스 연결과 변경 부분만 읽었다. 준비한 테스트는 미실행. 실제59초 이동·도로 추적·저장 호환·UI·350명 성능은 미검증. 이전 3×3 맵 연결성 FAIL 기록 유지.
+- 사용자 확인 순서: x64 빌드 → --dream-self-test → --self-test → N 페이지/I 대화/각 마을 이동 → 편지·이사·F5 저장/로드. 저장 전 기존 파일 별도 보관 권장.
+- 기존 미커밋 변경을 보존했고 커밋/푸시는 하지 않았다. 반복 실패 조사 작업이 아니므로 DEBUG_HANDOFF.md는 작성하지 않았다.
+
+## 후속 리깅·몹 모델링·키프레임 — 2026-10-20 (게임 적용 전)
+
+- 사용자 후속 요청: NPC 리깅 + 위험 동물/초식 동물 포함 몹 약 7종의 모델링·리깅 + 2족/4족을 구분한 키프레임 걷기·달리기·점프·방향 전환. 모델 자산만 제작하고 게임 코드/빌드/실행/통합은 하지 않았다.
+- 산출물: `SimpleGame/Assets/Models/LowPolyModular/Rigged/`. NPC 25개 공용 파트/23본, 동물 7종 각 1개 스킨 메시/26본. 동물은 늑대·멧돼지·곰·스라소니(위험), 사슴·아이벡스·토끼(초식)이다. 이전 정적 모델 원본과 주민 ID/외형 인덱스는 보존했다.
+- 리그당 12클립/전체96개: idle, walk, run, jump, turn-left/right-45/90, walk-turn-left/right, run-turn-left/right. 30fps 위치/쿼터니언/스케일 키프레임이며 출력 리그에 IK 제약/드라이버 의존성이 없다. 종별 발 디딤/공중 구간, 앞뒤 다리 굽힘, 토끼의 도약형 달리기를 구분했다. 긴 지팡이의 리깅용 잡는 높이를 0.25m 올려 바닥 간섭을 줄였다.
+- 원본: npc-modular-rigged.blend, creature-rigged-library.blend, animation-review.blend. 교환: NPC 전체 GLB + 파트별25 GLB + 종별7 GLB. 규격/접지 이벤트/속도/스켈레톤은 rig-animation-manifest.json, 결과는 rig-animation-validation.json. 정지 렌더·걷기/달리기/점프/회전 GIF·MP4 포함.
+- 검증 PASS: 96클립 명칭/시간0부터 시작/길이/LINEAR 키/유한 수치, 정규화 스킨 가중치, 모든 제작 프레임에서 다리 도달 범위·접지발 위치, 반복 시작/끝, GLB 재수입 후 원본 대비 여러 시점의 실제 스킨 변형 bounds, 점프 루트 상승·좌우90도 회전. 모델 렌더/동작 샘플 검토. 게임 내 전환/성능/경사 지형이나 모든 의상 조합의 간섭 검증은 하지 않았다.
+- 통합 주의: walk/run은 제자리이므로 manifest speed와 재생 속도를 맞춘다. jump는 root Z, 정지45/90도 회전은 root yaw를 포함하므로 액터 이동과 중복 적용하지 않는다. 이동 중 회전 클립은 위상을 맞춰 블렌드할 자세이며 경로 이동은 다른 작업에서 구현한다. 비교 GIF의 걷기/달리기는 종별 한 주기를 같은 시간으로 정규화했다.
+- 인계 README를 읽고 기존 엔진 로더에 공통 골격/파트 인덱스를 연결하는 일이 다음 단계다. 공격/피격/사망 클립, 게임 블렌드 트리, 충돌/LOD는 이번 요청에 포함하지 않았다. 반복 게임 오류 조사가 아니므로 DEBUG_HANDOFF는 갱신하지 않았다.
+
+## 별도 모델링 작업 — 2026-10-20 (게임 적용 전)
+
+- 사용자 범위: 모델링만. 게임 코드/렌더러/빌드/저장 형식 변경과 게임 실행은 하지 않았다.
+- `SimpleGame/Assets/Models/LowPolyModular/`에 원본 `dream-lowpoly-library.blend`, 캐릭터 공용 파트 25개 + 환경 28개 개별 GLB, 350명 파트 인덱스 JSON/CSV, 미리보기 3장, README, 검사 기록을 제작했다. 기존 female/male/hotel 모델은 보존했다.
+- 3등신(1.8m/머리 0.6m), 남녀 몸형 2·헤어 4·상의 5·하의 3·신발 2·액세서리 5·무기 4. 공용 발밑 원점으로 조립한다. 7개 마을/350명의 현재 소스 ID·이름·직업을 반영하고 파트/색상 인덱스를 부여했다. 오르페/전승자 템플릿 포함. 전체 조합 350개가 서로 다르며 주민별 고유 메시를 복제하지 않는다.
+- 실제 검증: Blender 렌더 미리보기 검토, GLB 53개 재수입 이름/삼각형 수/유한 좌표/퇴화 삼각형 없음/원점/바운딩 크기 PASS, 주민 ID·인덱스·조합 유일성 PASS. 조합당 최대 2,022삼각형. 공용 메시 53개와 출력 제외 바닥 1개이며 견본은 메시 데이터를 공유한다.
+- 미포함: 런타임 적용, 리깅·스키닝·애니메이션·장비 소켓·LOD·충돌·건물 내부. 재질 색상 인덱스 적용도 다른 작업에서 구현한다. 16명 견본 검토만 했으며 모든 조합의 간섭/게임 성능은 검증하지 않았다.
+- 다음 작업은 해당 폴더 README의 축/원점/인덱스 계약을 읽고 기존 로더 및 게임 단위에 맞춰 적용하는 일이다. 자동 적용하지 않았다. 반복 게임 오류 조사가 아니므로 DEBUG_HANDOFF는 갱신하지 않았다.
+
+## 이전: 본 애니메이션 / 방향 / 사이버펑크 꿈 도시
+
+- 대기·걷기·공격 본 동작을 Blender 스크립트에 작성했다. 참조 모델의 바인드 메쉬 + .skin(4본 가중치) + .anim(여성119/남성91본 ×24포즈)을 제작/배포한다. 본 포즈 텍스처와 정점 가중치를 시작에 캐싱하고 lit/shadow 양쪽에서 GPU 스키닝·포즈 보간한다.
+- AnimatedActor/CharacterMotion이 실제 이동과 공격 타이머 변화를 관측한다. 생성/휴식 타이머를 공격으로 취급하지 않는다. NPC의 플레이어 좌우 강제 바라보기 제거. VRM 정면 -Z 기준에 맞춰 yaw+pi 보정.
+- 어두운 도로·네온 배선/회로 간판·옥상 설비·비를 추가했다. 꿈 전환(T) 시 부유 파편/수정·공중 시계·금빛 입자·보라 안개/홀로그램 스캔을 표시한다. 캐릭터 전체 발광은 하지 않는다. sRGB 텍스처의 이중 감마 변환도 제거했다.
+- CharacterAnimationTests에서 두 모델의 실제 본/정점 변형·정면 팔 뻗기·4방향·상태/클립·타이머·로드 실패 보존 PASS. 모델, 리소스/애니메이션 배포, UI, 프로파일 검사 PASS. x64 Debug 빌드 PASS. 그래픽 없는 SceneGraph 34개 검사와 꿈/NPC/거래/PK/저장 회귀 PASS. 화면/게임 창/GPU/FPS 확인은 하지 않는다.
+- 기본 작성 클립이며 모캡·발 IK·상태 간 크로스페이드·무기별 조준·립싱크는 없다. 이전 맵 연결성 FAIL 유지. docs/ANIMATION_AND_DREAM_CITY.md 참고. 커밋/푸시 없음.
+
+## 이전: 초기화 실패 / UV 텍스처 로딩 수정
+
+- 사용자 첨부 화면: 렌더러 초기화 실패. 새 화면 확인/게임 창 실행 없이 파일·코드 검사로 조사했다.
+- 확정된 실패 경로: 배포된 male-06.png는 1024x256이며 모든 알파가 0이다. 기존 LoadSprite는 투명 픽셀이 아닌 영역만 업로드해서 이 정상 모델 텍스처의 texture=0을 반환했다. WorldRenderer는 texture=0에서 LoadCharacters를 종료해 charactersReady=false가 되고 시작이 중단된다.
+- 추가로 모델 UV 텍스처의 투명 패딩을 잘라 기존 UV와 이미지가 어긋나는 문제도 같은 로더에 있었다.
+- 수정: LoadSprite(file,trim=true), 캐시 키는 (경로,trim). WorldRenderer 모델 텍스처는 trim=false로 로딩한다. TextureRegion.h로 순수 경계 계산을 분리하고, UV 모드는 완전 투명 이미지도 원본 전체를 업로드한다. 기존 2D 초상화의 패딩 제거는 유지한다. 모델 텍스처 실패 경로 로그와 시작 안내의 Assets/Models 경로를 추가했다.
+- 검사: TextureRegionTests PASS(투명/UV 원본/2D 트림/잘못된 버퍼), x64 Debug 빌드 PASS. 실제 GPU 초기화/게임 실행/화면 검증은 하지 않아 정상 실행 확인으로 보고하지 않는다. 새 원인 후보를 두 번 반복 실패한 것이 아니므로 DEBUG_HANDOFF는 추가하지 않았다.
+
+## 이전: 레퍼런스 기반 실제 모델 교체
+
+- 사용자 지적: 단순 도형 입체화가 아니라 레퍼런스 모델을 기준으로 제작해야 함.
+- VRoid HairSample_Female/Male를 공식 CC0 안내와 VRM 내 전투 사용 허용 확인 후 채택했다. 실제 얼굴/머리/손발/의복/UV 텍스처를 사용한다. Alicia Solid는 전투 사용 금지로 제외해 게임 Assets 밖의 C:/Users/kirby/.codex/model-research에 연구용으로 옮겼다.
+- 설치된 Blender 5.1 백그라운드 변환으로 female/male/hotel.blend 및 .model/.png를 제작했다. 사용자의 열린 Blender 씬은 건드리지 않았으며 렌더/화면 확인도 하지 않았다. scripts/Build-CharacterModels.py에서 재현 가능하다.
+- 건축 레퍼런스는 Rockefeller Center/Radio City 아르데코. 별도 오리지널 호텔 메쉬는 아치창, 베벨, 필라스터, 코니스, 인레이, 후퇴형 크라운을 갖는다. 메쉬 실제 폭/깊이를 충돌값에 맞추고 문 높이를 캐릭터와 맞췄다.
+- CharacterModel.h의 검증 로더, WorldRenderer의 캐싱/모델 인스턴싱, UV 색상/알파 컷아웃 본 장면·그림자, 실행 파일 옆 모델/텍스처/라이선스 복사를 연결했다. 도형으로 조립하던 인체와 건물 본체 경로는 실제 모델 경로로 교체했다.
+- 모델 삼각형 수: 여성 26874, 남성 24712, 호텔 7486. 인체는 CC0 샘플 기반이며 최종 독자적 꿈 세계 코스튬은 아니다. 정적 포즈, 스키닝 애니메이션 미구현. 호텔은 한 유형이다. 실제 FPS/시각 품질 미검증.
+- x64 Debug 빌드 및 CharacterModelTests(3개 모델), World3DTests, UI 계약/리소스 배포 검사 PASS. 기존 맵 연결성 테스트 FAIL은 이전 기록 그대로 유지한다. 커밋/푸시 없음. docs/REFERENCE_MODEL_REPLACEMENT.md 및 Assets/Models/LICENSES.md 참고.
+
+## 이전: 실제 3D 월드 전환
+
+- 사용자 요청: 2D 대신 3D 렌더링. 게임 실행/화면 검증 금지 유지, 컴파일과 그래픽 없는 테스트만 진행.
+- WorldRenderer.cpp/h, World3DMath.h, World3DGeometry.h, WorldLit/WorldShadow 외부 셰이더를 추가했다. 원근 투영·깊이 테스트·조명·PCF 그림자·실제 메쉬 인스턴싱을 기존 Actor/SceneGraph 및 HDR 경로에 연결했다.
+- 월드 Actor는 PNG 빌보드 대신 메쉬를 사용한다. 기존 PNG는 삭제하지 않고 메뉴용 초상화만 로딩한다. 건물 본체 크기는 기존 충돌 폭/깊이와 같다. 플레이어 시야선을 가리는 건물은 반투명 처리한다. 이름판은 같은 3D 카메라로 투영하고 기존 겹침 방지 배치를 유지한다.
+- Cache/world-primitives-v1.mesh는 검증 후 로딩/실패 시 재생성한다. 프레임별 메쉬 생성 없음. 그림자 드로우콜은 world에 포함되며 콘솔/CSV/JSON의 shadow는 부분 집계다. CSV 뒤에 shadow 열 추가, 메타데이터 schema=2.
+- x64 Debug 빌드 PASS(오류/경고 없음). World3DTests, UI 계약, 리소스/배포, 기존 프로파일 요약 테스트 PASS. 상세 내용과 추가 검사 결과는 docs/WORLD_3D_RENDERING.md 참고.
+- 미검증: GPU 셰이더 컴파일/런타임, 화면, 실제 FPS. 캐릭터는 절차적 입체 모델로, 최종 고품질 리깅 모델은 아니다. 투명 표면 교차 시 블렌딩 순서 제한이 있다. 이동/물리는 기존 평면 규칙을 유지한다. 커밋/푸시 없음.
+
+추가 비시각 검사: WorldPresentationTests와 모니터 Python 5개, --dream-self-test PASS. --self-test는 SceneGraph 34개/프로토타입 20개 PASS 후 기존 FarmingTests의 3x3 맵 연결성 검사에서 FAIL. 전체 게임플레이 회귀 PASS로 보고하면 안 된다. 충돌 경계/샘플링 문제 후보가 있으며 원인 미확정, 이번 변경에서 Gameplay 충돌 함수는 수정하지 않았다.
+
+아래 항목은 이전 작업 이력이며 최신 상태는 위 항목이 우선한다.
+
+- 단계: 기존 C++ / OpenGL 프로토타입 확장. 빌드·게임 실행·화면 검증은 사용자가 진행한다.
+- 최신 우선 작업: 사용자가 직접 빌드 오류 확인을 지시해 x64 Debug 컴파일 실시. SceneGraphTests의 UIActors.h 누락(C4430/C2146)을 재현·수정, 최종 빌드 PASS(오류/경고 없음). WorldPresentation.h로 캐릭터 크기·건물 바닥 기준점의 충돌 모서리 아핀 정렬·이름판 겹침 없는 배치 도입. 독립적인 그래픽 없는 수학 테스트 PASS. 모니터의 강제 디스크 동기화 제거, 콘솔 Quick Edit 정지 방지, 시작 단계 로그 추가. docs/WORLD_ALIGNMENT_AND_BUILD_FIX.md 참고. 게임 실행·화면 검증은 여전히 하지 않는다. 실제 성능/픽셀 보정은 미검증.
+- 최신 추가: 월드 이름판/체력바/상호작용을 WorldLabelsActor의 후처리 이후 HUD 패스로 이동. UIStyle 텍스트/미터/팔레트를 HUD와 공유. 새 AI 호텔·아케이드·분수·보급함 PNG 4종을 시작 로딩/Actor/배포에 연결. 격자/구형 지붕/반복 가로등 제거, 돌 포장·연석·정원으로 변경. docs/WORLD_ART_AND_LABELS.md 및 Assets/reverie-art.json 참고. 정적 UI/PNG/프로젝트 연결 검사는 통과했으며 빌드·게임 실행·화면 검증은 하지 않았다.
+- 최신 작업: 사용자의 UI 지적 대상은 HTML이 아닌 인게임 화면. UIActors.cpp의 HUD/시작/대화/거래/메뉴/결과/주민/디버그를 개편했다. 세부 방향과 미검증 범위는 docs/INGAME_UI_DIRECTION.md. 입력/저장/월드 시뮬레이션은 이번 UI 작업에서 변경하지 않았다. 강화된 Test-UIContract.ps1 및 Check-RenderingAssets.ps1 PASS, git diff --check PASS. 게임 빌드·실행·화면 검증은 하지 않았다.
+- 목표: 기존 시작 마을 + 5개 마을, 고유 이름의 주민 72명, JSON 수신형 로컬 HTML 모니터링.
+- 변경: Game/DreamWorld의 마을·소속·활동 기준, GamePersistence의 v4 저장 및 v2/v3 읽기, Actor/SceneGraph 표시, Monitoring.cpp/h 스냅샷/JSONL, SimpleGame 연결, tools/monitor 대시보드·서버, scripts/Start-Monitor.ps1.
+- UI: 기존 엔진 UI를 유지하고 N 주민표는 가장 가까운 마을의 12명으로 한정. 외부 HTML 모니터는 큰 제목/금색 카드를 제거하고 거점 표·주민 목록·사건 로그·진단 열로 재구성. 검색·필터·마을 버튼 키보드 포커스 유지.
+- 백그라운드: SimpleGame의 Timer/Visibility 자동 일시정지 제거. 비활성 창에서는 ClearInput만 수행. JSON 발행은 Display에서 Timer로 이동해 최소화 중에도 진행. focused/render_age_ms 추가, 1초 이상 렌더 없음은 FPS=null. 명시적인 메뉴/사망/결과 정지는 기존 규칙 유지.
+- 저장: 기존 경로를 그대로 사용한다. F5로 v4를 쓰기 전 기존 저장을 백업할 것. 구 실행 파일은 v4를 읽지 못한다. 이름·소속은 ID 기반 고정 콘텐츠다.
+- 관측 계약/사용법: docs/monitoring-and-villages.md. 실행 파일 옆 Logs/monitor-state.json을 500ms마다 발행, 로컬 서버가 1초마다 읽는다. 사건 ID는 프로세스 내 저장 불러오기에도 증가한다.
+- 검사: 2026-10-13 Python 합성 JSON/HTTP/접근 제한/정적 연결/백그라운드 갱신/DOM 계약 5개 테스트 PASS, node --check PASS, Test-UIContract.ps1 PASS, git diff --check PASS. 브라우저·게임 실행 없이 확인. C++ 테스트는 실행하지 않는다.
+- 제한: 관측 중에도 전투/자동 사격/피해는 진행된다. 주민 꿈체 붕괴는 영구 사망이 아니다. 소문은 근접 목격담이며 연쇄 전파·거짓 소문·평판 규칙은 없다. 몹 전체 수는 생성된 청크만 집계한다. 사건 256건이 발행 사이에 몰리면 미수집 가능. 로그 자동 보관 정리는 없다.
+- 미검증: 게임 빌드·런타임 JSON 생성·실제 이동/경제 균형·시각 품질·추가 NPC 성능. 다음 안전 작업은 사용자의 빌드 후 JSON 수신과 여섯 거점 방문 확인이다.
+- DEBUG_HANDOFF.md: 새 반복 실패가 없으므로 작성하지 않았다. 기존 많은 미커밋 변경을 보존하며 커밋/푸시는 하지 않았다.

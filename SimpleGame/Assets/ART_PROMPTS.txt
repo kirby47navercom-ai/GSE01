@@ -5,7 +5,11 @@ These are original environment/character assets generated for this prototype.
 PNG originals are copied without pixel editing into this folder.
 The renderer trims transparent padding in memory and uploads sRGB textures.
 
-Runtime asset: heroine.png only. Background and buildings use the original code-drawn city.
+Runtime assets: heroine.png, nightmare-hunter.png, resident-hunter.png,
+resident-raider.png, resident-merchant.png, resident-seeker.png.
+dream-hud-ornament.png: ARCHIVED / NOT IN USE after the UI overhaul.
+2026-09-28 enemy/HUD generation prompts and limits: docs/DREAM_ART_REFRESH.md.
+Background and buildings use the existing code-drawn city.
 Environment PNGs are preserved here, but are not loaded or copied to runtime by the build.
 
 Files:

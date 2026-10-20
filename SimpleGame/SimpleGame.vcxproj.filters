@@ -33,6 +33,7 @@
     <ClInclude Include="WorldActors.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="WorldPresentation.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="UIActors.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -42,6 +43,11 @@
     <ClInclude Include="Game.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="Monitoring.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="GltfAsset.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelCatalog.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Dependencies\AssetLoading\cgltf.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Dependencies\AssetLoading\json.hpp"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="stdafx.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -83,6 +89,13 @@
     <ClCompile Include="Game.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="DreamWorld.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="VillageSociety.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GltfAsset.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelCatalog.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="WorldModelAssets.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelAssetTests.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Monitoring.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Farming.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -124,8 +137,50 @@
     <None Include="Assets\heroine.png">
       <Filter>리소스 파일</Filter>
     </None>
+    <None Include="Assets\nightmare-hunter.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\resident-hunter.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\resident-raider.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\resident-merchant.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\resident-seeker.png">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\dream-hud-ornament.png">
+      <Filter>리소스 파일</Filter>
+    </None>
     <None Include="Assets\ART_PROMPTS.txt">
       <Filter>리소스 파일</Filter>
     </None>
+    <None Include="Assets\reverie-hotel.png"><Filter>리소스 파일</Filter></None>
+    <None Include="Assets\reverie-arcade.png"><Filter>리소스 파일</Filter></None>
+    <None Include="Assets\reverie-fountain.png"><Filter>리소스 파일</Filter></None>
+    <None Include="Assets\reverie-cache.png"><Filter>리소스 파일</Filter></None>
+    <None Include="Assets\reverie-art.json"><Filter>리소스 파일</Filter></None>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="WorldRenderer.h" />
+    <ClInclude Include="CharacterModel.h" />
+    <ClInclude Include="CharacterAnimation.h" />
+    <ClInclude Include="TextureRegion.h" />
+    <None Include="Assets\Models\*.model" />
+    <None Include="Assets\Models\*.skin" />
+    <None Include="Assets\Models\*.anim" />
+    <None Include="Assets\Models\*.png" />
+    <None Include="Assets\Models\*.blend" />
+    <None Include="Assets\Models\LICENSES.md" />
+    <ClInclude Include="World3DMath.h" />
+    <ClInclude Include="World3DGeometry.h" />
+    <ClCompile Include="WorldRenderer.cpp" />
+    <None Include="Shaders\WorldLit.vs" />
+    <None Include="Shaders\WorldLit.fs" />
+    <None Include="Shaders\WorldShadow.vs" />
+    <None Include="Shaders\WorldShadow.fs" />
   </ItemGroup>
 </Project>

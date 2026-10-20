@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "GameScene.h"
 #include "WorldActors.h"
+#include "UIActors.h"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -173,6 +174,7 @@ int RunSceneGraphTests()
 
         Game game(42);
         SceneContext context{game};
+        require(!context.showDebugStats && !context.showPostSettings, "debug overlays are opt-in");
         GameScene scene(context); // No Renderer or OpenGL context is needed for hierarchy/sync checks.
         Actor* world = scene.Graph().Root().FindChild("world");
         Actor* chunk = world->FindChild("chunk:0:0");
@@ -180,6 +182,12 @@ int RunSceneGraphTests()
         Actor* building = chunk->FindChild("building:0");
         require(dynamic_cast<PlayerActor*>(player) && dynamic_cast<BuildingActor*>(building),
             "live world uses typed actors");
+        require(world->FindChild("village-fountain:6") && world->FindChild("resident:73")
+                    && chunk->FindChild("building:3"),
+            "seven villages, nearby residents and four house plots use scene actors");
+        const auto* labels = scene.Graph().Root().FindChild("ui")->FindChild("world-labels");
+        require(dynamic_cast<const WorldLabelsActor*>(labels) && labels->layer == RenderLayer::HUD,
+            "world nameplates and health bars are composited after post processing");
         require(player->FindChild("range") && world->FindChild("weather")->Children().size() == 50,
             "effects and weather are owned scene nodes");
         scene.Sync();
