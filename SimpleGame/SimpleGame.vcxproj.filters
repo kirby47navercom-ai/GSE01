@@ -21,6 +21,8 @@
     <ClInclude Include="Math.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="WindowInput.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WindowOptions.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Actor.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>

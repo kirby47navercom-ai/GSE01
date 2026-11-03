@@ -9,7 +9,8 @@ This program is distributed WITHOUT ANY WARRANTY.
 #include "GameScene.h"
 #include "Monitoring.h"
 #include "GltfAsset.h"
-#include "Dependencies/freeglut.h"
+#include "WindowInput.h"
+#include "WindowOptions.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -20,6 +21,7 @@ This program is distributed WITHOUT ANY WARRANTY.
 #include <memory>
 #include <string>
 #include <windows.h>
+#include <mmsystem.h>
 #include <shellapi.h>
 
 namespace
@@ -29,8 +31,8 @@ namespace
     SceneContext sceneContext{game};
     std::unique_ptr<GameScene> scene;
     bool closing = false;
-    int windowId = 0;
-    HWND nativeWindow = nullptr;
+    GLFWwindow* window = nullptr;
+    bool highResolutionTimer = false;
     auto lastTime = std::chrono::steady_clock::now();
     double accumulator = 0;
     std::ofstream profileLog;
@@ -136,7 +138,7 @@ namespace
         const double interval = std::chrono::duration<double>(start - previous).count();
         previous = start;
         scene->Draw();
-        glutSwapBuffers();
+        glfwSwapBuffers(window);
         const double drawMs =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         lastFrameMs = interval * 1000;
@@ -232,13 +234,13 @@ namespace
         previousLogMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - logStart).count();
     }
 
-    void Timer(int)
+    void Tick()
     {
         if (closing)
         {
             return;
         }
-        const bool focused = nativeWindow && GetForegroundWindow() == nativeWindow;
+        const bool focused = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE;
         if (!focused)
         {
             game.ClearInput();
@@ -258,11 +260,9 @@ namespace
         {
             WriteLog(L"[Monitor] JSON export failed; check Logs permissions and disk space.\r\n");
         }
-        glutPostRedisplay();
-        glutTimerFunc(8, Timer, 0);
     }
 
-    void KeyDown(unsigned char key, int, int)
+    void KeyDown(unsigned char key)
     {
         if (renderer && (key == '[' || key == ']'))
         {
@@ -273,89 +273,130 @@ namespace
         game.Press(key);
     }
 
-    void KeyUp(unsigned char key, int, int)
-    {
-        game.Release(key);
-    }
-
-    void Special(int key, int, int)
+    void Special(int key)
     {
         if (renderer)
         {
             auto& post = renderer->post;
-            if (key == GLUT_KEY_F1)
+            if (key == GLFW_KEY_F1)
             {
                 post.enabled = !post.enabled;
             }
-            if (key == GLUT_KEY_F2)
+            if (key == GLFW_KEY_F2)
             {
                 post.bloom = !post.bloom;
             }
-            if (key == GLUT_KEY_F3)
+            if (key == GLFW_KEY_F3)
             {
                 post.vignette = !post.vignette;
             }
-            if (key == GLUT_KEY_F4)
+            if (key == GLFW_KEY_F4)
             {
                 post.edgeBlur = !post.edgeBlur;
             }
-            if (key == GLUT_KEY_F6)
+            if (key == GLFW_KEY_F6)
             {
                 sceneContext.showPostSettings = !sceneContext.showPostSettings;
             }
-            if (key == GLUT_KEY_F8)
+            if (key == GLFW_KEY_F8)
             {
                 post = PostSettings{};
                 sceneContext.useCharacterArt = true;
             }
-            if (key == GLUT_KEY_F10)
+            if (key == GLFW_KEY_F10)
             {
                 sceneContext.showDebugStats = !sceneContext.showDebugStats;
             }
-            if (key == GLUT_KEY_F11)
+            if (key == GLFW_KEY_F11)
             {
                 renderer->batching = !renderer->batching;
                 WriteLog(renderer->batching ? L"[Profile] batching ON\r\n" : L"[Profile] immediate submission ON\r\n");
             }
-            if (key == GLUT_KEY_F12)
+            if (key == GLFW_KEY_F12)
             {
                 consoleFrameLog = !consoleFrameLog;
                 WriteLog(consoleFrameLog ? L"[Profile] console frames ON\r\n"
                                          : L"[Profile] console frames OFF; file logging continues\r\n");
             }
-            if ((key >= GLUT_KEY_F1 && key <= GLUT_KEY_F4) || key == GLUT_KEY_F7 || key == GLUT_KEY_F8)
+            if ((key >= GLFW_KEY_F1 && key <= GLFW_KEY_F4) || key == GLFW_KEY_F7 || key == GLFW_KEY_F8)
             {
                 sceneContext.showPostSettings = true;
             }
         }
-        if (key == GLUT_KEY_F5)
+        if (key == GLFW_KEY_F5)
         {
             game.Notice(game.Save(game.savePath) ? L"세계·유산·대화 기록 저장 완료"
                                                  : L"저장 실패 / 저장 경로와 디스크 공간을 확인하세요.");
         }
-        if (key == GLUT_KEY_F9)
+        if (key == GLFW_KEY_F9)
         {
             game.panel = Panel::ConfirmLoad;
             game.ClearInput();
         }
     }
 
-    void Resize(int w, int h)
+    void Keyboard(GLFWwindow*, int key, int, int action, int modifiers)
     {
+        const unsigned char mapped = WindowInput::GameKey(key);
+        // Release must never depend on modifiers, or Alt-Tab/Ctrl can leave keys held.
+        if (action == GLFW_RELEASE)
+        {
+            if (mapped)
+            {
+                game.Release(mapped);
+            }
+            return;
+        }
+        if (!WindowInput::AcceptPress(action, modifiers))
+        {
+            return;
+        }
+        if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F12)
+        {
+            Special(key);
+        }
+        else if (mapped)
+        {
+            KeyDown(mapped);
+        }
+    }
+
+    void Resize(GLFWwindow*, int w, int h)
+    {
+        if (windowWidth == w && windowHeight == h)
+        {
+            return;
+        }
         windowWidth = w;
         windowHeight = h;
-        if (renderer)
+        // Minimized windows can report zero pixels; retain the last valid GPU targets.
+        if (renderer && w > 0 && h > 0)
         {
             renderer->Resize(w, h);
         }
     }
 
-    void Visibility(int state)
+    void Focus(GLFWwindow*, int focused)
     {
-        if (state != GLUT_VISIBLE)
+        if (!focused)
         {
             game.ClearInput();
         }
+    }
+
+    void Iconify(GLFWwindow*, int iconified)
+    {
+        if (iconified)
+        {
+            game.ClearInput();
+        }
+    }
+
+    void WindowError(int code, const char* description)
+    {
+        // GLFW descriptions are UTF-8. Preserve the original diagnostic on stderr.
+        std::fprintf(stderr, "[GLFW] error %d: %s\n", code, description ? description : "unknown");
+        WriteLog(L"[GLFW] Window/context error " + std::to_wstring(code) + L"; see stderr.\r\n");
     }
 
     void Close()
@@ -365,6 +406,17 @@ namespace
         sceneContext.renderer = nullptr;
         // Release GPU resources while the window's context still exists.
         renderer.reset();
+        if (window)
+        {
+            glfwDestroyWindow(window);
+            window = nullptr;
+        }
+        glfwTerminate();
+        if (highResolutionTimer)
+        {
+            timeEndPeriod(1);
+            highResolutionTimer = false;
+        }
         profileLog.close();
         societyLog.close();
         monitoring.Close();
@@ -382,7 +434,10 @@ int main(int argc, char** argv)
     {
         wchar_t executable[32768]{};
         const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
-        if (!length || length >= 32768) return 1;
+        if (!length || length >= 32768)
+        {
+            return 1;
+        }
         auto models = std::filesystem::path(executable).parent_path() / L"Assets" / L"Models";
         if (argc > 2)
         {
@@ -390,7 +445,10 @@ int main(int argc, char** argv)
             LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
             if (!arguments || argumentCount < 3)
             {
-                if (arguments) LocalFree(arguments);
+                if (arguments)
+                {
+                    LocalFree(arguments);
+                }
                 return 1;
             }
             models = arguments[2];
@@ -437,13 +495,19 @@ int main(int argc, char** argv)
     }
     const bool bloomSelfTest = argc > 1 && std::string(argv[1]) == "--bloom-self-test";
     const bool meshSelfTest = argc > 1 && std::string(argv[1]) == "--mesh-self-test";
+    WindowOptions options;
+    if (!ParseWindowOptions(argc, argv, options))
+    {
+        std::fprintf(stderr, "Usage: SimpleGame [--seed uint32] [--swap-interval 0|1]\n");
+        return 1;
+    }
     // Keep self-test stdout available for command-line redirection and automation.
     if (!bloomSelfTest && !meshSelfTest)
     {
         OpenLogConsole();
     }
     const auto now = static_cast<uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
-    game = Game(static_cast<uint32_t>(now ^ (now >> 32)));
+    game = Game(options.seed.value_or(static_cast<uint32_t>(now ^ (now >> 32))));
     wchar_t executable[32768] = {};
     const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
     if (!length || length >= 32768)
@@ -454,25 +518,43 @@ int main(int argc, char** argv)
     const auto directory = std::filesystem::path(executable).parent_path();
     game.savePath = directory / L"Saves" / L"dream-world-v3.txt";
 
-    SetProcessDPIAware();
-    glutInit(&argc, argv);
-    glutInitContextVersion(3, 3);
-    glutInitContextProfile(GLUT_CORE_PROFILE);
-    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
-    glutInitWindowSize(1280, 720);
-    windowId = glutCreateWindow("PROJECT 13 | Reverie Village | Dream World");
-    if (windowId <= 0)
+    glfwSetErrorCallback(WindowError);
+    if (!glfwInit())
     {
+        Close();
         return 1;
     }
-    nativeWindow = WindowFromDC(wglGetCurrentDC());
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+    // GLFW does not request a Windows timer period. Without this, an 8 ms
+    // event wait can become ~15.6 ms on some systems. Always balance at shutdown.
+    highResolutionTimer = timeBeginPeriod(1) == TIMERR_NOERROR;
+    if (!highResolutionTimer)
+    {
+        WriteLog(L"[GLFW] 1 ms timer unavailable; frame pacing may be coarser.\r\n");
+    }
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
+    glfwWindowHint(GLFW_DEPTH_BITS, 24);
+    glfwWindowHint(GLFW_STENCIL_BITS, 0);
+    glfwWindowHint(GLFW_SAMPLES, 0);
+    // Avoid changing the render target/viewport contract to logical (DPI-scaled) pixels.
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_FALSE);
+    window = glfwCreateWindow(1280, 720, "PROJECT 13 | Reverie Village | Dream World", nullptr, nullptr);
+    if (!window)
+    {
+        Close();
+        return 1;
+    }
+    glfwMakeContextCurrent(window);
+    // Do not silently add a 60/30 FPS vsync cap during the framework migration.
+    glfwSwapInterval(options.swapInterval);
     glewExperimental = GL_TRUE;
     const GLenum status = glewInit();
     if (status != GLEW_OK || !GLEW_VERSION_3_3)
     {
         std::cerr << "OpenGL 3.3 required. " << glewGetErrorString(status) << "\n";
-        glutDestroyWindow(windowId);
+        Close();
         return 1;
     }
     while (glGetError() != GL_NO_ERROR)
@@ -486,16 +568,15 @@ int main(int argc, char** argv)
             L"렌더러 초기화 실패. 실행 파일 옆 Shaders 및 Assets/Models 리소스와 콘솔의 실패 경로를 확인해주세요.",
             L"PROJECT 13",
             MB_OK | MB_ICONERROR);
-        renderer.reset();
-        glutDestroyWindow(windowId);
+        Close();
         return 1;
     }
-    renderer->Resize(1280, 720);
+    glfwGetFramebufferSize(window, &windowWidth, &windowHeight);
+    renderer->Resize((std::max)(1, windowWidth), (std::max)(1, windowHeight));
     if (bloomSelfTest || meshSelfTest)
     {
         const bool passed = meshSelfTest ? renderer->CheckMeshes() : renderer->CheckBloom();
-        renderer.reset();
-        glutDestroyWindow(windowId);
+        Close();
         return passed ? 0 : 1;
     }
     const auto logDirectory = directory / L"Logs";
@@ -520,7 +601,9 @@ int main(int argc, char** argv)
         << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow\n";
     std::ofstream metadata(logDirectory / (sessionName + L".txt"));
     metadata << "schema=2\nimplementation=world3d-instanced-v1\nbuild=" << __DATE__ << ' ' << __TIME__
-             << "\nmesh_cache=" << renderer->meshCacheStatus
+             << "\nwindow_backend=GLFW\nglfw_version=" << glfwGetVersionString()
+             << "\nswap_interval=" << options.swapInterval << "\nframe_poll_ms=8\nfixed_step_hz=60\nseed=" << game.seed
+             << "\ntimer_period_1ms=" << highResolutionTimer << "\nmesh_cache=" << renderer->meshCacheStatus
              << "\nstartup_mesh_creates=" << renderer->Stats().meshCreates << "\nGL_VENDOR=" << glGetString(GL_VENDOR)
              << "\nGL_RENDERER=" << glGetString(GL_RENDERER) << "\nGL_VERSION=" << glGetString(GL_VERSION) << "\n";
     metadata.flush();
@@ -549,21 +632,45 @@ int main(int argc, char** argv)
     sceneContext.renderer = renderer.get();
     scene = std::make_unique<GameScene>(sceneContext);
     WriteLog(L"[Startup] Scene ready.\r\n");
-    glutIgnoreKeyRepeat(1);
-    glutDisplayFunc(Display);
-    glutReshapeFunc(Resize);
-    glutKeyboardFunc(KeyDown);
-    glutKeyboardUpFunc(KeyUp);
-    glutSpecialFunc(Special);
-    glutVisibilityFunc(Visibility);
-    glutCloseFunc(Close);
+    glfwSetKeyCallback(window, Keyboard);
+    glfwSetFramebufferSizeCallback(window, Resize);
+    glfwSetWindowFocusCallback(window, Focus);
+    glfwSetWindowIconifyCallback(window, Iconify);
     lastTime = std::chrono::steady_clock::now();
-    glutTimerFunc(8, Timer, 0);
+    auto nextTick = lastTime;
     WriteLog(L"Save: " + game.savePath.wstring()
              + L"\r\nF5 save / F9 load. Controls and dialogue are shown in the game.\r\n");
-    glutMainLoop();
-    scene.reset();
-    sceneContext.renderer = nullptr;
-    renderer.reset();
+    glfwPollEvents();
+    while (!glfwWindowShouldClose(window))
+    {
+        const auto frameStart = std::chrono::steady_clock::now();
+        if (frameStart >= nextTick)
+        {
+            Tick();
+            // Preserve the former 8 ms timer cadence; slow draws consume the wait
+            // budget instead of adding an unconditional sleep to every frame.
+            nextTick = std::chrono::steady_clock::now() + std::chrono::milliseconds(8);
+            if (!glfwGetWindowAttrib(window, GLFW_ICONIFIED) && windowWidth > 0 && windowHeight > 0)
+            {
+                Display();
+            }
+        }
+        const double wait = std::chrono::duration<double>(nextTick - std::chrono::steady_clock::now()).count();
+        // Still tick simulation/monitoring while minimized; never block indefinitely
+        // or busy-spin while awaiting the next frame. Input can wake the wait early.
+        // Win32 GLFW truncates to integer milliseconds; never pass a sub-ms
+        // timeout that would turn into repeated zero-duration polls.
+        if (wait > 0)
+        {
+            glfwWaitEventsTimeout((std::max)(.001, wait));
+        }
+        else
+        {
+            // WaitEventsTimeout already dispatches events; only poll separately
+            // when rendering consumed the entire wait budget.
+            glfwPollEvents();
+        }
+    }
+    Close();
     return 0;
 }

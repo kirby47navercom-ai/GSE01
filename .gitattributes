@@ -13,3 +13,5 @@
 /docs/*.txt text eol=lf
 /docs/*.md text eol=lf
 /scripts/*.ps1 text eol=lf
+# Keep upstream bytes, including its own line endings and trailing whitespace.
+/SimpleGame/Dependencies/GLFW/glfw-3.5.1/** -text -whitespace

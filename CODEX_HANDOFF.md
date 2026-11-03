@@ -1,4 +1,16 @@
-# 작업 인계 — 2026-10-20
+# 작업 인계 — 2026-11-03
+
+## 최신: FreeGLUT → GLFW 소스 포함 전환
+
+- 사용자 범위: 창 프레임워크 전환, 성능 저하 방지, 다른 PC에서 의존성 누락 없이 빌드, 라이브러리 커밋 포함. 기존 요청에 따라 빌드·C++ 테스트 실행·게임 실행·화면/FPS 측정은 사용자 담당이다.
+- GLFW3.5.1 upstream 전체 소스159파일을 Dependencies/GLFW/glfw-3.5.1에 무수정 포함. 출처/상위 SHA/ZIP 해시는 같은 폴더 README. GLFW.vcxproj가 common/null/Win32 C21개를 x86/x64 Debug/Release용 정적 lib로 빌드한다. 소스 포함이므로 다른 PC에서 다운로드·submodule·CMake·GLFW DLL 불필요. 게임은 여전히 Windows 전용이며 VS2022 C++/SDK 필요.
+- SimpleGame.sln/vcxproj ProjectReference 연결, FreeGLUT 링크/배포 제거(옛 파일은 보존), GLEW lib 경로를 ProjectDir 기준으로 정리, GLFW 라이선스 배포. 게임·GLFW CRT는 Debug MDd/Release MD, GLFW 최적화는 둘 다 O2.
+- SimpleGame.cpp: GL3.3 core/GLEW/더블 버퍼 유지. GLFW PollEvents/WaitEventsTimeout, 기존8ms cadence·60Hz fixed update·0.1초 clamp·최소화 중 시뮬레이션/모니터 유지. 추가 glFinish/동적 자산 로딩/렌더러 수정 없음. 양수 대기 최소1ms와 balanced timeBeginPeriod/timeEndPeriod로 Windows 폴링/타이머 퇴행 방지.
+- WindowInput.h: 키 식별자 기반 기존 ASCII 매핑, 반복 press 무시, 수정키와 무관한 release, focus/iconify 시 ClearInput. 실제 framebuffer 픽셀로 resize하고0크기는 렌더 생략. 종료/실패 시 GPU 자원→창→GLFW 순서 정리.
+- WindowOptions.h: 검증한 --seed uint32 / --swap-interval 0|1 옵션. 기본 swap0으로 신규 VSync 상한을 피하고 메타데이터에 backend/version/시드/swap/타이머 기록. 드라이버 강제 동기화는 별개이며 옛 코드의 swap 기본값은 명시되어 있지 않았다.
+- scripts/WindowInputTests.cpp 준비(미실행), scripts/Test-GLFWContract.ps1 정적 계약 검사 제공. 실제 빌드·새PC clone 빌드·입력/종료·GPU/FPS 성능 확인은 미완료이며 무저하 검증 완료라고 보고하지 않는다. 이전3×3 연결성 FAIL 유지. 상세 사용/검증/복구: docs/GLFW_MIGRATION.md.
+- 정적 확인: Test-GLFWContract.ps1 PASS(4설정/21소스/링크·라이선스·수명·루프 계약), 필터 XML 파싱 및 git diff --check PASS. 원본 ZIP SHA-256 일치와 upstream159파일 전부 바이트 단위 동일 확인. 컴파일/테스트 실행/성능 측정의 증거로 간주하지 않는다.
+- 다음: 사용자가4설정 빌드 → 입력/옵션 및 기존 self-test → 전경/최소화/Alt-Tab/DPI/종료 회귀 → 기준66d0f49와 동일 조건 Release CSV3회 비교. DEBUG_HANDOFF는 반복 실패 조사가 아니므로 미작성.
 
 ## 최신: Blender GLB / 공용 스켈레톤 / 모델 카탈로그 로더
 
