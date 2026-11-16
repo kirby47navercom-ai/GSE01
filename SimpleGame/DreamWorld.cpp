@@ -686,6 +686,32 @@ int RunDreamWorldTests()
         victim.timer = .01f;
         game.UpdateResidents(.02f);
         require(victim.body.hp == victim.maxHp && game.InTown(victim.body.pos), "dream body reforms at home");
+        {
+            Game combat(3917);
+            combat.panel = Panel::None;
+            combat.active.clear();
+            combat.player.pos = {20000, 20000};
+            combat.residents.clear();
+            Resident target;
+            target.id = 1;
+            target.body.pos = {500, 420};
+            target.body.hp = target.maxHp = 100;
+            combat.residents.push_back(target);
+            Cell cell{1, 0};
+            auto chunk = GenerateChunk(cell, combat.seed);
+            chunk.enemies.clear();
+            Enemy attacker;
+            attacker.pos = {540, 420};
+            attacker.hp = 60;
+            attacker.windup = .01f;
+            attacker.aim = {500, 420};
+            chunk.enemies.push_back(attacker);
+            combat.chunks.emplace(cell, std::move(chunk));
+            combat.active.push_back(cell);
+            combat.Update(.02f);
+            require(combat.residents[0].body.hp == 82, "world monster attacks nearby NPC");
+            require(combat.residents[0].hostility == 15, "monster attack records NPC hostility");
+        }
         game.DreamAction('p');
         require(game.pkMode && !game.autoFire, "PK requires explicit activation");
         game.player.pos = {840, 420};

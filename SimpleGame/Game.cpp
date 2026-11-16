@@ -368,7 +368,28 @@ void Game::Update(float dt)
             }
             tick(e.cooldown);
             tick(e.flash);
-            const Vec delta = player.pos - e.pos;
+            Resident* targetNpc = nullptr;
+            float npcDistance = 280.f;
+            if (!InTown(e.pos))
+            {
+                for (auto& npc : residents)
+                {
+                    if (npc.body.hp <= 0 || InTown(npc.body.pos))
+                    {
+                        continue;
+                    }
+                    const float distance = Length(npc.body.pos - e.pos);
+                    if (distance < npcDistance && ClearPath(e.pos, npc.body.pos, 4))
+                    {
+                        targetNpc = &npc;
+                        npcDistance = distance;
+                    }
+                }
+            }
+            const bool targetPlayer = !InTown(player.pos) && (!targetNpc
+                || Length(player.pos - e.pos) <= npcDistance);
+            const Vec targetPos = targetPlayer ? player.pos : targetNpc ? targetNpc->body.pos : e.pos;
+            const Vec delta = targetPos - e.pos;
             const float distance = Length(delta);
             if (e.windup > 0)
             {
@@ -376,7 +397,7 @@ void Game::Update(float dt)
                 if (e.windup <= 0)
                 {
                     e.cooldown = 1.15f;
-                    if (Length(player.pos - e.aim) < 76 && invulnerable <= 0 && !InTown(player.pos))
+                    if (targetPlayer && Length(player.pos - e.aim) < 76 && invulnerable <= 0)
                     {
                         player.hp -= 18;
                         invulnerable = .55f;
@@ -388,9 +409,14 @@ void Game::Update(float dt)
                             return;
                         }
                     }
+                    else if (!targetPlayer && targetNpc && targetNpc->body.hp > 0
+                        && Length(targetNpc->body.pos - e.aim) < 76)
+                    {
+                        HurtResident(*targetNpc, 18);
+                    }
                 }
             }
-            else if (distance < 280 && !InTown(player.pos))
+            else if (distance < 280)
             {
                 if (distance > 67)
                 {
@@ -399,7 +425,7 @@ void Game::Update(float dt)
                 else if (e.cooldown <= 0)
                 {
                     e.windup = .65f;
-                    e.aim = player.pos;
+                    e.aim = targetPos;
                 }
             }
         }
