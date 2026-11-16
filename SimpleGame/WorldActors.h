@@ -139,6 +139,7 @@ class SecretActor : public Actor
 {
 public:
     using Actor::Actor;
+    bool mailbox = false;
     void Draw(SceneContext& context) const override;
 };
 

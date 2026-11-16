@@ -1,0 +1,265 @@
+#include "stdafx.h"
+#include "Game.h"
+#include <algorithm>
+#include <utility>
+
+namespace LetterChapter
+{
+    const wchar_t* RuneName(Rune rune)
+    {
+        switch (rune)
+        {
+        case Rune::Split:
+            return L"갈래탄";
+        case Rune::Return:
+            return L"잔향탄";
+        default:
+            return L"없음";
+        }
+    }
+
+    const wchar_t* RouteName(Route route)
+    {
+        switch (route)
+        {
+        case Route::Shop:
+            return L"상점 경유";
+        case Route::Night:
+            return L"야간 우편";
+        default:
+            return L"미선택";
+        }
+    }
+
+    const wchar_t* CauseName(Cause cause)
+    {
+        switch (cause)
+        {
+        case Cause::Beast:
+            return L"꿈짐승의 일격";
+        case Cause::Raider:
+            return L"주민의 습격";
+        case Cause::Sentinel:
+            return L"우편 문지기의 붉은 파동";
+        case Cause::Abandoned:
+            return L"스스로 여정을 접음";
+        default:
+            return L"원인 미기록";
+        }
+    }
+}
+
+using namespace LetterChapter;
+
+void Game::StartLetterChapter()
+{
+    chapter.enabled = true;
+    chunks.clear();
+    Nearby();
+    journal.clear();
+    Notice(L"오르페가 북쪽 안개 서고 앞으로 온 편지를 들고 있어요.");
+}
+
+void Game::RestartLetterChapter()
+{
+    const int life = player.id;
+    const bool unlock = chapter.hiddenMail;
+    const bool clue = chapter.postboxClue;
+    const bool fire = autoFire;
+    auto history = std::move(echoes);
+    auto file = std::move(savePath);
+    // A new run rerolls encounters while preserving only records and preferences.
+    *this = Game(CellHash({life, 13}, seed));
+    StartLetterChapter();
+    player.id = life;
+    autoFire = fire;
+    chapter.hiddenMail = unlock;
+    chapter.postboxClue = clue;
+    echoes = std::move(history);
+    savePath = std::move(file);
+}
+
+bool Game::ChapterAllows(Vec p) const
+{
+    return !chapter.enabled
+           || (Contains(p) && (chapter.route != Route::None || p.y >= ForkGate)
+               && (chapter.stage >= Stage::Delivery || p.y >= ArchiveGate));
+}
+
+Vec Game::ChapterDestination() const
+{
+    switch (chapter.stage)
+    {
+    case Stage::Letter:
+        return Sender;
+    case Stage::Route:
+        return player.pos.y < 150 ? Night : Shop;
+    case Stage::Road:
+        return Sentinel;
+    default:
+        return Archive;
+    }
+}
+
+std::wstring Game::ChapterObjective() const
+{
+    switch (chapter.stage)
+    {
+    case Stage::Letter:
+        return L"오르페에게 편지 받기";
+    case Stage::Route:
+        return L"동쪽 상점 / 북쪽 우편 신호";
+    case Stage::Road:
+        return bossAwake ? L"붉은 파동을 피하고 반격" : L"북쪽 안개 서고로 이동";
+    case Stage::Delivery:
+        return L"서고에 편지 전달";
+    default:
+        return L"배달 완료";
+    }
+}
+
+std::wstring Game::ChapterPrompt() const
+{
+    const auto near = [&](Vec p)
+    {
+        return Length(player.pos - p) < 95 && ClearPath(player.pos, p, 4);
+    };
+    if (chapter.stage == Stage::Letter && near(Sender))
+    {
+        return L"E  오르페의 편지 읽기";
+    }
+    if (chapter.stage == Stage::Route && near(Shop))
+    {
+        return L"E  우편 상점";
+    }
+    if (chapter.stage == Stage::Route && near(Night))
+    {
+        return L"E  야간 우편 신호";
+    }
+    if (chapter.stage == Stage::Road && !chapter.hiddenMail && chapter.postboxClue && chapter.heardSignals == 3
+        && near(Postbox))
+    {
+        return L"E  녹슨 우편함 조사";
+    }
+    if (chapter.stage == Stage::Delivery && near(Archive))
+    {
+        return L"E  편지 배달";
+    }
+    return {};
+}
+
+std::wstring Game::ChapterLetter() const
+{
+    return L"북쪽 마을로 떠난 사람은 있는데, 도착한 사람은 없대. 이 편지를 서고에 가져가 줘.";
+}
+
+bool Game::ChapterInteract()
+{
+    if (ChapterPrompt().empty())
+    {
+        return false;
+    }
+    switch (chapter.stage)
+    {
+    case Stage::Letter:
+        panel = Panel::Letter;
+        break;
+    case Stage::Route:
+        panel = Length(player.pos - Shop) < 95 ? Panel::LetterShop : Panel::LetterSignal;
+        break;
+    case Stage::Road:
+        chapter.hiddenMail = true;
+        Notice(L"봉인 발견 / 보낸 이: 우편 문지기. 받는 이: 다음 계승자. 금빛 우편 인장 해금.");
+        break;
+    case Stage::Delivery:
+        chapter.stage = Stage::Complete;
+        levelOneComplete = true;
+        panel = Panel::LevelComplete;
+        Notice(L"배달 완료 / 서고가 지워진 시민들의 이름을 다시 기록하기 시작했어요.");
+        WorldEvent(L"안개 서고의 장부에 지워진 이름이 복원됨", IncidentKind::Story, player.id, 0, 6);
+        PublishVillageNews(6, L"반송 편지 도착 / 서고에서 지워진 이름을 복원하고 있어요.");
+        break;
+    default:
+        return false;
+    }
+    if (panel != Panel::None)
+    {
+        ClearInput();
+    }
+    return true;
+}
+
+bool Game::ChooseChapter(int choice)
+{
+    if (!chapter.enabled || choice != 1)
+    {
+        return false;
+    }
+    switch (panel)
+    {
+    case Panel::Letter:
+        chapter.stage = Stage::Route;
+        player.shards = (std::min)(1000000, player.shards + 3);
+        Notice(L"편지와 우편 수당 3파편 획득. 동쪽 상점 또는 북쪽 신호를 고르세요.");
+        break;
+    case Panel::LetterShop:
+        if (player.shards < 3)
+        {
+            Notice(L"3파편이 필요해요. 북쪽 야간 우편은 무료예요.");
+            return true;
+        }
+        player.shards -= 3;
+        player.hp = player.maxHp;
+        chapter.route = Route::Shop;
+        chapter.rune = Rune::Split;
+        chapter.stage = Stage::Road;
+        // The player can reveal this chunk at the closed gate before choosing a route.
+        if (auto early = chunks.find({0, -4}); early != chunks.end())
+        {
+            early->second.enemies = GenerateChunk(early->first, seed).enemies;
+            if (!(early->second.hash & 1u))
+            {
+                early->second.enemies[1].hp = 0;
+            }
+        }
+        Notice(L"갈래탄 획득 / Q 대시 직후 첫 발에 보조 탄 두 발. 북쪽으로 출발하세요.");
+        break;
+    case Panel::LetterSignal:
+        chapter.route = Route::Night;
+        chapter.rune = Rune::Return;
+        chapter.stage = Stage::Road;
+        Notice(L"잔향탄 획득 / 대시 뒤 첫 발은 더 멀리 닿아요. 세 번째 신호 뒤 녹슨 우편함을 기억하세요.");
+        break;
+    default:
+        return false;
+    }
+    panel = Panel::None;
+    ClearInput();
+    return true;
+}
+
+void Game::UpdateChapter(float dt)
+{
+    chapter.recovery = (std::max)(0.f, chapter.recovery - dt);
+    if (chapter.stage != Stage::Road)
+    {
+        return;
+    }
+    if (chapter.heardSignals < 3 && player.pos.y <= Relays[chapter.heardSignals].y)
+    {
+        ++chapter.heardSignals;
+        Notice(chapter.heardSignals == 3 && chapter.postboxClue
+                   ? L"세 번째 신호 / 북쪽 길가, 녹슨 우편함의 봉인이 반응해요."
+                   : L"북쪽 중계기 " + std::to_wstring(chapter.heardSignals) + L" / 편지 봉인이 짧게 빛나요.");
+    }
+    if (bossAwake || Length(player.pos - Sentinel) > 600)
+    {
+        return;
+    }
+    boss = Enemy{};
+    boss.pos = Sentinel;
+    boss.hp = BossMaxHp;
+    boss.cooldown = .1f;
+    bossAwake = true;
+    Notice(L"우편 문지기 / 붉은 원을 Q로 피하세요. 파동 뒤 잠깐 방어가 풀려요.");
+}

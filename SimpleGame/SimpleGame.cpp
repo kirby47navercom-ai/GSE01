@@ -43,6 +43,8 @@ namespace
     double previousLogMs = 0;
     uint64_t frameNumber = 0;
     double lastFrameMs = 0, lastDrawMs = 0;
+    double lastUpdateMs = 0, lastMonitorMs = 0;
+    unsigned lastSteps = 0;
     auto lastRender = std::chrono::steady_clock::now();
     int windowWidth = 1280, windowHeight = 720;
 
@@ -138,17 +140,18 @@ namespace
         const double interval = std::chrono::duration<double>(start - previous).count();
         previous = start;
         scene->Draw();
+        const auto swapStart = std::chrono::steady_clock::now();
         glfwSwapBuffers(window);
-        const double drawMs =
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        const auto drawEnd = std::chrono::steady_clock::now();
+        const double drawMs = std::chrono::duration<double, std::milli>(drawEnd - start).count();
         lastFrameMs = interval * 1000;
         lastDrawMs = drawMs;
-        lastRender = std::chrono::steady_clock::now();
+        lastRender = drawEnd;
         // Include swap/vsync wait, but do not claim this is GPU execution time.
         if (interval > 0)
         {
             elapsed += interval;
-            renderElapsed += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            renderElapsed += drawMs / 1000;
             ++frames;
         }
         if (elapsed >= .5)
@@ -220,7 +223,11 @@ namespace
                        << ',' << game.player.pos.y << ',' << game.active.size() << ',' << sceneContext.showDebugStats
                        << ',' << game.seed << ',' << windowWidth << ',' << windowHeight << ','
                        << sceneContext.useCharacterArt << ',' << renderer->post.exposure << ',' << stats.shadowCalls
-                       << '\n';
+                       << ',' << lastUpdateMs << ',' << lastMonitorMs << ',' << lastSteps << ','
+                       << std::chrono::duration<double, std::milli>(swapStart - start).count() << ','
+                       << std::chrono::duration<double, std::milli>(drawEnd - swapStart).count() << ','
+                       << (game.chapter.enabled ? static_cast<int>(game.chapter.stage) : -1) << ','
+                       << static_cast<int>(game.chapter.route) << '\n';
             if (frameNumber % 120 == 0)
             {
                 profileLog.flush();
@@ -248,11 +255,15 @@ namespace
         const auto now = std::chrono::steady_clock::now();
         accumulator += (std::min)(.1, std::chrono::duration<double>(now - lastTime).count());
         lastTime = now;
+        lastSteps = 0;
         while (accumulator >= 1.0 / 60)
         {
             scene->Update(1.f / 60);
             accumulator -= 1.0 / 60;
+            ++lastSteps;
         }
+        const auto monitorStart = std::chrono::steady_clock::now();
+        lastUpdateMs = std::chrono::duration<double, std::milli>(monitorStart - now).count();
         // Visibility may suppress Display; simulation and JSON publication must not depend on it.
         const auto& stats = renderer->Stats();
         const double renderAgeMs = std::chrono::duration<double, std::milli>(now - lastRender).count();
@@ -260,6 +271,8 @@ namespace
         {
             WriteLog(L"[Monitor] JSON export failed; check Logs permissions and disk space.\r\n");
         }
+        lastMonitorMs =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - monitorStart).count();
     }
 
     void KeyDown(unsigned char key)
@@ -330,8 +343,7 @@ namespace
         }
         if (key == GLFW_KEY_F9)
         {
-            game.panel = Panel::ConfirmLoad;
-            game.ClearInput();
+            game.RequestLoad();
         }
     }
 
@@ -493,12 +505,16 @@ int main(int argc, char** argv)
         const int sceneResult = RunSceneGraphTests();
         return sceneResult ? sceneResult : RunSelfTests();
     }
+    if (argc > 1 && std::string(argv[1]) == "--letter-self-test")
+    {
+        return RunLetterChapterTests();
+    }
     const bool bloomSelfTest = argc > 1 && std::string(argv[1]) == "--bloom-self-test";
     const bool meshSelfTest = argc > 1 && std::string(argv[1]) == "--mesh-self-test";
     WindowOptions options;
     if (!ParseWindowOptions(argc, argv, options))
     {
-        std::fprintf(stderr, "Usage: SimpleGame [--seed uint32] [--swap-interval 0|1]\n");
+        std::fprintf(stderr, "Usage: SimpleGame [--sandbox] [--seed uint32] [--swap-interval 0|1]\n");
         return 1;
     }
     // Keep self-test stdout available for command-line redirection and automation.
@@ -508,6 +524,10 @@ int main(int argc, char** argv)
     }
     const auto now = static_cast<uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
     game = Game(options.seed.value_or(static_cast<uint32_t>(now ^ (now >> 32))));
+    if (!options.sandbox && !bloomSelfTest && !meshSelfTest)
+    {
+        game.StartLetterChapter();
+    }
     wchar_t executable[32768] = {};
     const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
     if (!length || length >= 32768)
@@ -516,7 +536,7 @@ int main(int argc, char** argv)
         return 1;
     }
     const auto directory = std::filesystem::path(executable).parent_path();
-    game.savePath = directory / L"Saves" / L"dream-world-v3.txt";
+    game.savePath = directory / L"Saves" / (game.chapter.enabled ? L"letter-chapter-v6.txt" : L"dream-world-v3.txt");
 
     glfwSetErrorCallback(WindowError);
     if (!glfwInit())
@@ -598,9 +618,9 @@ int main(int argc, char** argv)
     profileLog.imbue(std::locale::classic());
     profileLog << std::fixed << std::setprecision(4);
     profileLog
-        << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow\n";
+        << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow,update_ms,monitor_ms,update_steps,submit_ms,swap_ms,chapter_stage,chapter_route\n";
     std::ofstream metadata(logDirectory / (sessionName + L".txt"));
-    metadata << "schema=2\nimplementation=world3d-instanced-v1\nbuild=" << __DATE__ << ' ' << __TIME__
+    metadata << "schema=3\nimplementation=world3d-instanced-v1\nbuild=" << __DATE__ << ' ' << __TIME__
              << "\nwindow_backend=GLFW\nglfw_version=" << glfwGetVersionString()
              << "\nswap_interval=" << options.swapInterval << "\nframe_poll_ms=8\nfixed_step_hz=60\nseed=" << game.seed
              << "\ntimer_period_1ms=" << highResolutionTimer << "\nmesh_cache=" << renderer->meshCacheStatus

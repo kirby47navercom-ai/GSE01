@@ -12,7 +12,7 @@ namespace
         {
             if (std::abs(step) < .00001f)
             {
-                return start >= minimum && start <= maximum;
+                return start > minimum && start < maximum;
             }
             float a = (minimum - start) / step, b = (maximum - start) / step;
             if (a > b)
@@ -21,7 +21,8 @@ namespace
             }
             enter = (std::max)(enter, a);
             leave = (std::min)(leave, b);
-            return enter <= leave;
+            // Match Blocked's open collision bounds: sliding on an exact edge is legal.
+            return enter < leave;
         };
         if (!slab(from.x, delta.x, low.x, high.x) || !slab(from.y, delta.y, low.y, high.y))
         {
@@ -140,7 +141,8 @@ bool Game::ClearPath(Vec from, Vec to, float padding) const
 const Enemy* Game::AimTarget() const
 {
     const Enemy* target = nullptr;
-    float nearest = ShotRange + .001f;
+    float nearest =
+        (chapter.runeReady && chapter.rune == LetterChapter::Rune::Return ? ShotRange * 1.5f : ShotRange) + .001f;
     const auto consider = [&](const Enemy& enemy)
     {
         const float distance = Length(enemy.pos - player.pos);
@@ -174,7 +176,7 @@ const Enemy* Game::AimTarget() const
 void Game::SpawnDrop(Vec position, DropKind kind, int amount)
 {
     // Enemy positions are walkable; a scatter offset may land on a wall, so fall back to the player.
-    if (Blocked(position))
+    if (!ChapterAllows(position) || Blocked(position))
     {
         position = player.pos;
     }
@@ -327,6 +329,10 @@ void Game::UpdateDrops(float dt)
 
 void Game::CheckLevelOne()
 {
+    if (chapter.enabled)
+    {
+        return;
+    }
     if (!levelOneComplete && !bossAwake && farmKills >= 6 && player.level >= 3 && learnedDrops == 15)
     {
         boss = Enemy{};
@@ -357,6 +363,10 @@ void Game::UpdateBoss(float dt)
         if (boss.windup <= 0)
         {
             boss.cooldown = boss.hp <= BossMaxHp / 2 ? 1.2f : 2.f;
+            if (chapter.enabled)
+            {
+                chapter.recovery = boss.cooldown;
+            }
             if (Length(player.pos - boss.aim) < 125 && invulnerable <= 0)
             {
                 player.hp = (std::max)(0, player.hp - 32);
@@ -364,7 +374,7 @@ void Game::UpdateBoss(float dt)
                 player.mood = Mood::Fear;
                 if (player.hp == 0)
                 {
-                    Die();
+                    Die(LetterChapter::Cause::Sentinel);
                 }
             }
         }

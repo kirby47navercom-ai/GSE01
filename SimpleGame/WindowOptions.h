@@ -8,6 +8,7 @@ struct WindowOptions
 {
     std::optional<uint32_t> seed;
     int swapInterval = 0;
+    bool sandbox = false;
 };
 
 inline bool ParseWindowOptions(int argc, const char* const* argv, WindowOptions& output)
@@ -16,6 +17,11 @@ inline bool ParseWindowOptions(int argc, const char* const* argv, WindowOptions&
     for (int i = 1; i < argc; ++i)
     {
         const std::string_view option = argv[i];
+        if (option == "--sandbox")
+        {
+            parsed.sandbox = true;
+            continue;
+        }
         if (option == "--bloom-self-test" || option == "--mesh-self-test")
         {
             continue;

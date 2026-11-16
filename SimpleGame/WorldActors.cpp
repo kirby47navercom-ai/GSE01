@@ -263,6 +263,11 @@ void TelegraphActor::Draw(SceneContext& c) const
 
 void SecretActor::Draw(SceneContext& c) const
 {
+    const Vec p = WorldPosition();
+    if (mailbox && c.renderer->Model3D("env-prop-07-letter-box", {p.x, 0, p.y}, {45, 45, 45}, 0))
+    {
+        return;
+    }
     Shape(c, Primitive::Coat, WorldPosition(), 35, {12, 28, 12}, Brass, c.game.clock * .3f);
     ScenePainter(c).Ring(WorldPosition(), 24, Alpha(Gold, .4f));
 }

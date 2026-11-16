@@ -475,7 +475,7 @@ void Game::UpdateResidents(float dt)
                 invulnerable = .5f;
                 if (player.hp == 0)
                 {
-                    Die();
+                    Die(LetterChapter::Cause::Raider);
                     return;
                 }
             }
@@ -490,6 +490,22 @@ void Game::DreamAction(unsigned char key)
     {
         if (const auto* npc = NearestResident(130))
         {
+            if (chapter.enabled)
+            {
+                const auto news = std::max_element(npc->news.begin(),
+                    npc->news.end(),
+                    [](const VillageNews& a, const VillageNews& b)
+                    {
+                        return a.serial < b.serial;
+                    });
+                const wchar_t* voices[] = {L"길 위에선 소식부터 챙겨.",
+                    L"내가 들은 건 여기까지야.",
+                    L"시장에 도착한 최신 소식이야.",
+                    L"기록에 남겨둘 만한 이야기야."};
+                Notice(npc->name + L" · " + voices[static_cast<int>(npc->job)]
+                       + (news->serial ? L" " + news->text : L" 아직 받은 편지는 없어."));
+                return;
+            }
             const wchar_t* words[] = {L"꿈짐승을 사냥해 몸을 단련하지. 전리품은 마을 상인이 사 줘.",
                 L"이 꿈에도 배고픔은 남아. 밖에선 네 파편을 지키는 게 좋을걸.",
                 L"행복도 재고가 있어. B로 회복을 사고 V로 꿈결을 팔아 봐.",

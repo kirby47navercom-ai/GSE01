@@ -91,6 +91,9 @@ int RunFarmingTests()
     };
     try
     {
+        const Game edgeMap(2 * 7919u);
+        require(!edgeMap.Blocked({-550, -530}) && edgeMap.ClearPath({-550, -530}, {-550, -510}),
+            "a segment on an exact building edge agrees with point collision");
         for (uint32_t seed = 0; seed < 24; ++seed)
         {
             Game map(seed * 7919u);

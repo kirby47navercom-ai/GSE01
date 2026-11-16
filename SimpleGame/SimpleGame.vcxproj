@@ -183,6 +183,7 @@
     <ClInclude Include="UIActors.h" />
     <ClInclude Include="GameScene.h" />
     <ClInclude Include="Game.h" />
+    <ClInclude Include="LetterChapter.h" />
     <ClInclude Include="Monitoring.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="WorldRenderer.h" />
@@ -207,6 +208,8 @@
     <ClCompile Include="GameScene.cpp" />
     <ClCompile Include="SceneGraphTests.cpp" />
     <ClCompile Include="GamePersistence.cpp" />
+    <ClCompile Include="LetterChapter.cpp" />
+    <ClCompile Include="LetterChapterTests.cpp" />
     <ClCompile Include="GameTests.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="DreamWorld.cpp" />

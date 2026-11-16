@@ -403,9 +403,26 @@ void MinimapActor::Draw(SceneContext& context) const
             marker(npc.body.pos, npc.hostility > 0 ? Danger : Secondary, 2);
         }
     }
-    for (const auto& echo : game.echoes)
+    if (game.chapter.enabled)
     {
-        marker(echo.pos, Violet, 3);
+        const Vec delta = (game.ChapterDestination() - game.player.pos) * .10f;
+        const Vec offset = Length(delta) > 57 ? Unit(delta) * 57 : delta;
+        Seal(r, cx + offset.x, cy + offset.y, 5);
+        if (game.chapter.stage == LetterChapter::Stage::Route)
+        {
+            marker(LetterChapter::Night, Violet, 5);
+        }
+        if (!game.echoes.empty())
+        {
+            marker(game.echoes.back().pos, Violet, 3);
+        }
+    }
+    else
+    {
+        for (const auto& echo : game.echoes)
+        {
+            marker(echo.pos, Violet, 3);
+        }
     }
     for (Vec p : {Vec{840, 420}, Vec{-240, 420}, Vec{350, 1060}})
     {
@@ -440,8 +457,9 @@ void HUDActor::Draw(SceneContext& context) const
     // Combat HUD has three anchors: objective, vitality, and actions. No dashboard cards.
     Fade(r, 24, 28, 418, 135);
     Seal(r, 43, 47, 9);
-    Text(r, 65, 34, L"끝나지 않는 새벽", 17, Accent, 340);
-    const std::wstring objective = g.levelOneComplete    ? g.Objective()
+    Text(r, 65, 34, g.chapter.enabled ? L"01 · 배달되지 않은 편지" : L"끝나지 않는 새벽", 17, Accent, 340);
+    const std::wstring objective = g.chapter.enabled     ? g.ChapterObjective()
+                                   : g.levelOneComplete  ? g.Objective()
                                    : g.bossAwake         ? L"꿈의 문지기"
                                    : g.learnedDrops == 0 ? L"보급 상자 조사"
                                                          : L"꿈의 외곽 탐색";
@@ -449,19 +467,25 @@ void HUDActor::Draw(SceneContext& context) const
     Text(r,
         43,
         122,
-        g.levelOneComplete ? L"TAB  기록"
-                           : L"사냥 " + std::to_wstring(std::min(6, g.farmKills)) + L" / 6   ·   성장 "
-                                 + std::to_wstring(g.player.level) + L" / 3",
+        g.chapter.enabled ? std::wstring(L"룬  ") + LetterChapter::RuneName(g.chapter.rune)
+                                + (g.chapter.runeReady ? L"  ·  발동 준비" : L"")
+        : g.levelOneComplete ? L"TAB  기록"
+                             : L"사냥 " + std::to_wstring(std::min(6, g.farmKills)) + L" / 6   ·   성장 "
+                                   + std::to_wstring(g.player.level) + L" / 3",
         17,
         Secondary,
         350);
-    if (g.learnedDrops == 0 && !g.levelOneComplete)
+    if (!g.chapter.enabled && g.learnedDrops == 0 && !g.levelOneComplete)
     {
         Key(r, 361, 116, L"E", 32);
     }
 
     Fade(r, 24, 575, 433, 121, .92f);
     Seal(r, 53, 619, 20);
+    if (g.chapter.enabled && g.chapter.hiddenMail)
+    {
+        Seal(r, 53, 619, 11, Gold);
+    }
     Text(r, 89, 583, L"계승자", 23, Paper, 170);
     Text(r, 290, 589, L"Lv." + std::to_wstring(g.player.level), 18, Accent, 88);
     const Color vitality = g.player.hp < g.player.maxHp * .35f ? Danger : Success;
@@ -476,7 +500,7 @@ void HUDActor::Draw(SceneContext& context) const
 
     Action(r, 1014, L"Q", L"회피", 1.f - std::clamp(g.dashCooldown / 1.1f, 0.f, 1.f), 0);
     Action(r, 1100, L"R", g.autoFire ? L"자동" : L"수동", 1, 1);
-    Action(r, 1186, L"T", L"꿈 전환", 1, 2);
+    Action(r, 1186, g.chapter.enabled ? L"TAB" : L"T", g.chapter.enabled ? L"기록" : L"꿈 전환", 1, 2);
     if (g.dashCooldown > 0)
     {
         Text(r, 1008, 617, std::to_wstring(static_cast<int>(std::ceil(g.dashCooldown))), 19, Paper, 35);
@@ -487,7 +511,14 @@ void HUDActor::Draw(SceneContext& context) const
         // Ends before the minimap; no overlapping boss/status panels.
         Fade(r, 477, 26, 540, 75);
         Seal(r, 497, 51, 9);
-        Text(r, 520, 34, L"꿈의 문지기", 22, Paper, 400);
+        Text(r,
+            520,
+            34,
+            g.chapter.enabled ? (g.chapter.recovery > 0 ? L"우편 문지기 · 반격 기회" : L"우편 문지기 · 방어 중")
+                              : L"꿈의 문지기",
+            22,
+            Paper,
+            400);
         Meter(r, 497, 76, 472, static_cast<float>(g.boss.hp) / BossMaxHp, Danger, 5);
     }
     if (g.messageTime > 0)
@@ -497,8 +528,9 @@ void HUDActor::Draw(SceneContext& context) const
         r->Line({43, 181}, {43, 231}, 1, Alpha(Accent, opacity));
         Text(r, 57, 180, Short(g.message, 40), 18, Alpha(Paper, opacity), 336);
     }
-    const auto* npc = g.NearestResident(100);
-    const std::wstring prompt = npc ? npc->name + L" · 대화" : g.Prompt();
+    const auto chapterPrompt = g.chapter.enabled ? g.ChapterPrompt() : std::wstring{};
+    const auto* npc = chapterPrompt.empty() ? g.NearestResident(100) : nullptr;
+    const std::wstring prompt = npc ? npc->name + L" · 대화" : !chapterPrompt.empty() ? chapterPrompt : g.Prompt();
     if (npc || prompt.rfind(L"E ", 0) == 0)
     {
         Fade(r, 452, 648, 445, 46, .95f);
@@ -550,11 +582,18 @@ void PanelActor::Draw(SceneContext& context) const
         Fade(r, 0, 0, 740, 720, .65f);
         Seal(r, 77, 75, 15);
         Text(r, 112, 61, L"첫 번째 꿈 · 몽유 마을", 19, Accent, 590);
-        Text(r, 70, 155, L"끝나지 않는\n새벽", 64, Paper, 636);
+        Text(r, 70, 155, g.chapter.enabled ? L"배달되지\n않은 편지" : L"끝나지 않는\n새벽", 64, Paper, 636);
         Text(r, 76, 340, L"죽음은 기억을 남긴다.", 25, Secondary, 560);
         r->Line({76, 409}, {474, 409}, 1, Rule);
         Command(r, 76, 461, L"ENTER", L"여행 시작", true, 370);
-        Text(r, 76, 550, L"보급 상자를 조사해 첫 여정을 준비하세요.", 20, Paper, 590);
+        Text(r,
+            76,
+            550,
+            g.chapter.enabled ? L"서쪽의 오르페에게 말을 걸어 편지를 받으세요."
+                              : L"보급 상자를 조사해 첫 여정을 준비하세요.",
+            20,
+            Paper,
+            590);
         Text(r, 76, 589, L"WASD 이동    E 조사    Q 회피", 18, Secondary, 590);
         Text(r, 76, 661, L"삶  " + std::to_wstring(g.player.id), 18, Accent, 340);
         return;
@@ -603,6 +642,37 @@ void PanelActor::Draw(SceneContext& context) const
 
     switch (g.panel)
     {
+    case Panel::Letter:
+    case Panel::LetterShop:
+    case Panel::LetterSignal:
+    {
+        const bool letter = g.panel == Panel::Letter, shop = g.panel == Panel::LetterShop;
+        Sheet(r,
+            L"POST / 01",
+            letter ? L"반송된 편지"
+            : shop ? L"동쪽 우편 상점"
+                   : L"야간 우편 신호",
+            letter ? L"전달자 오르페 · 목적지 안개 서고" : L"경로는 이번 여정 동안 유지돼요.");
+        Card(r, 64, 222, 770, 285);
+        const std::wstring detail =
+            letter ? g.ChapterLetter()
+            : shop
+                ? L"3파편 · 체력 회복과 갈래탄.\n대시 뒤 첫 사격이 세 갈래로 퍼져요.\n낮 우편로에는 꿈짐승이 더 많아요."
+                : L"무료 · 잔향탄. 대시 뒤 첫 사격이 더 멀리 닿아요.\n야간 신호를 따르면 두 매복 지점을 피할 수 있어요.\n세 번째 신호 곁에 아직 비워지지 않은 우편함이 있어요.";
+        Text(r, 92, 254, detail, 24, Paper, 700);
+        Command(r,
+            92,
+            420,
+            L"1",
+            letter ? L"편지와 수당 받기"
+            : shop ? L"구매하고 출발"
+                   : L"신호에 응답",
+            true,
+            420,
+            !shop || g.player.shards >= 3);
+        Text(r, 66, 660, L"1 / ENTER  선택 확정   ·   ESC  돌아가기", 18, Secondary);
+        break;
+    }
     case Panel::Trade:
         Sheet(r, L"EXCHANGE", L"등가교환", L"이번 삶에 적용되는 계약");
         Card(r, 64, 222, 548, 318);
@@ -646,10 +716,17 @@ void PanelActor::Draw(SceneContext& context) const
                 break;
             }
             const auto& e = g.echoes[index];
-            const Cell cell = CellAt(e.pos);
+            const Cell cell = CellAt(g.chapter.enabled ? e.memory.pos : e.pos);
             const float y = 250 + i * 82.f;
             Card(r, 64, y, 466, 70);
-            Text(r, 82, y + 10, L"#" + std::to_wstring(e.memory.id) + L"  " + RoleName(e.role), 21, Paper, 430);
+            Text(r,
+                82,
+                y + 10,
+                (g.chapter.enabled ? std::to_wstring(i + 1) + L" · " : L"") + L"#" + std::to_wstring(e.memory.id)
+                    + L"  " + RoleName(e.role),
+                21,
+                Paper,
+                430);
             Text(r,
                 82,
                 y + 41,
@@ -664,8 +741,36 @@ void PanelActor::Draw(SceneContext& context) const
             Text(r, 84, 280, L"아직 남겨진 삶이 없어요.", 21, Secondary, 425);
         }
         Card(r, 558, 211, 658, 388);
-        Text(r, 584, 235, L"사건 기록", 24);
-        if (!g.journal.empty())
+        const bool book =
+            g.chapter.enabled && g.selectedEcho >= 0 && g.selectedEcho < static_cast<int>(g.echoes.size());
+        Text(r, 584, 235, book ? L"사망의 책" : L"사건 기록", 24);
+        if (book)
+        {
+            const auto& e = g.echoes[g.selectedEcho];
+            const Cell cell = CellAt(e.memory.pos);
+            Fact(r, 584, 282, L"사인", LetterChapter::CauseName(e.cause));
+            Fact(r,
+                584,
+                355,
+                L"선택 / 룬",
+                std::wstring(LetterChapter::RouteName(e.route)) + L" / " + LetterChapter::RuneName(e.rune));
+            Text(r,
+                584,
+                435,
+                L"사망 구역 " + std::to_wstring(cell.first) + L"," + std::to_wstring(cell.second),
+                20,
+                Paper,
+                560);
+            Text(r,
+                584,
+                485,
+                g.chapter.hiddenMail ? L"금빛 우편 인장 · 해금됨"
+                                     : L"이전 계승자의 기록을 들고 세 번째 신호를 찾아보세요.",
+                18,
+                Secondary,
+                560);
+        }
+        else if (!g.journal.empty())
         {
             const int index = std::max(0, static_cast<int>(g.journal.size()) - 1 - g.journalPage);
             Text(r, 584, 287, g.journal[index], 22, Paper, 606);
@@ -675,13 +780,60 @@ void PanelActor::Draw(SceneContext& context) const
         {
             Text(r, 584, 295, L"앞으로의 선택이 이곳에 남습니다.", 21, Secondary, 596);
         }
-        Text(r, 66, 662, L"A / D 전승 페이지    W / S 사건 기록    TAB 닫기", 18, Secondary);
+        Text(r,
+            66,
+            662,
+            g.chapter.enabled ? L"1–4 책 읽기   ·   A / D 페이지   ·   W / S 사건   ·   TAB 닫기"
+                              : L"A / D 전승 페이지    W / S 사건 기록    TAB 닫기",
+            18,
+            Secondary);
         break;
     }
     case Panel::Death:
     case Panel::LevelComplete:
     {
         const bool death = g.panel == Panel::Death;
+        if (g.chapter.enabled)
+        {
+            Sheet(r,
+                death ? L"LAST POST" : L"DELIVERED",
+                death ? L"사망의 책" : L"배달 완료",
+                death ? L"당신의 마지막 순간이 한 권의 책으로 남았어요."
+                      : L"지워진 이름들이 서고의 장부에 다시 돌아왔어요.");
+            Portrait(r, context.heroineSprite, 1040, 623, 404, .85f);
+            if (death && !g.echoes.empty())
+            {
+                const auto& e = g.echoes.back();
+                const Cell cell = CellAt(e.memory.pos);
+                Fact(r, 66, 232, L"마지막 피해", LetterChapter::CauseName(e.cause));
+                Fact(r,
+                    66,
+                    320,
+                    L"경로 / 룬",
+                    std::wstring(LetterChapter::RouteName(e.route)) + L" / " + LetterChapter::RuneName(e.rune));
+                Text(r,
+                    66,
+                    412,
+                    L"구역 " + std::to_wstring(cell.first) + L"," + std::to_wstring(cell.second)
+                        + L" · 이번 여정의 장비와 파편은 남지 않아요.",
+                    21,
+                    Secondary,
+                    700);
+            }
+            else
+            {
+                Text(r,
+                    66,
+                    270,
+                    L"편지의 발신인은 문지기였어요.\n그는 사람을 막는 대신, 그들의 이름을 지키고 있었어요.",
+                    24,
+                    Paper,
+                    700);
+            }
+            Command(r, 66, 566, L"ENTER", L"새 여정 준비", true, 370);
+            Text(r, 66, 662, L"F5 저장 · 본편에서 TAB으로 기록 열기", 18, Secondary);
+            break;
+        }
         Sheet(r,
             death ? L"INHERITANCE" : L"COMPLETE",
             death ? L"전승" : L"꿈의 문지기 격파",

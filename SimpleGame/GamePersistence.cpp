@@ -84,7 +84,7 @@ namespace
         {
             return false;
         }
-        if (!ValidVec(p.pos) || !ValidVec(p.facing) || p.id < 1 || p.id > 4097 || p.hp < 0 || p.hp > p.maxHp
+        if (!ValidVec(p.pos) || !ValidVec(p.facing) || p.id < 1 || p.id > 1000000000 || p.hp < 0 || p.hp > p.maxHp
             || p.maxHp < 40 || p.maxHp > 290 || p.power < 24 || p.power > 148 || p.shards < 0 || p.shards > 1000000
             || Length(p.facing) > .999f + 0.01f || p.hits < 0 || p.hits > 1000000 || p.dodges < 0 || p.dodges > 1000000
             || p.helped < 0 || p.helped > 1 || p.trades < 0 || p.trades > 3 || !std::isfinite(p.distance)
@@ -126,7 +126,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE 5\n"
+    out << "PROJECT13_SAVE " << (chapter.enabled ? 6 : 5) << '\n'
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -182,6 +182,18 @@ bool Game::Save(const std::filesystem::path& file) const
         out << letter.destination << ' ' << letter.remaining << '\n';
         WriteNews(out, letter.news);
     }
+    if (chapter.enabled)
+    {
+        out << "LETTER_RUN " << static_cast<int>(chapter.stage) << ' ' << static_cast<int>(chapter.route) << ' '
+            << static_cast<int>(chapter.rune) << ' ' << chapter.runeReady << ' ' << chapter.hiddenMail << ' '
+            << chapter.postboxClue << ' ' << chapter.heardSignals << ' '
+            << (panel == Panel::Death || (panel == Panel::ConfirmLoad && beforeLoad == Panel::Death)) << '\n';
+        for (const auto& echo : echoes)
+        {
+            out << static_cast<int>(echo.cause) << ' ' << static_cast<int>(echo.rune) << ' '
+                << static_cast<int>(echo.route) << '\n';
+        }
+    }
     out << "END\n";
     out.flush();
     if (!out || out.tellp() > std::streamoff(16 * 1024 * 1024))
@@ -210,7 +222,7 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 5))
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 6))
         {
             return false;
         }
@@ -279,8 +291,9 @@ bool Game::Load(const std::filesystem::path& file)
             }
             next.chunks.emplace(cell, c);
         }
-        if (!next.chunks.count({0, 0}) || !(in >> count) || count > 4096
-            || next.player.id != static_cast<int>(count) + 1)
+        if (!next.chunks.count({0, 0}) || !(in >> count) || count > LetterChapter::ArchiveLimit
+            || (version < 6 && next.player.id != static_cast<int>(count) + 1)
+            || (version == 6 && next.player.id < static_cast<int>(count) + 1))
         {
             return false;
         }
@@ -288,11 +301,13 @@ bool Game::Load(const std::filesystem::path& file)
         {
             Echo e;
             int role = 0;
-            if (!ReadLife(in, e.memory) || e.memory.id != static_cast<int>(i) + 1
+            if (!ReadLife(in, e.memory)
+                || e.memory.id
+                       != (version == 6 ? next.player.id - static_cast<int>(count - i) : static_cast<int>(i) + 1)
                 || !(in >> e.pos.x >> e.pos.y >> e.origin.x >> e.origin.y >> role >> e.talks >> e.met)
                 || !ValidVec(e.pos) || !ValidVec(e.origin)
-                || (version >= 5 && (next.Blocked(e.pos) || next.Blocked(e.origin))) || role < 0
-                || role > 2 || e.talks < 0 || e.talks > 1000000)
+                || (version >= 5 && (next.Blocked(e.pos) || next.Blocked(e.origin))) || role < 0 || role > 2
+                || e.talks < 0 || e.talks > 1000000)
             {
                 return false;
             }
@@ -430,6 +445,51 @@ bool Game::Load(const std::filesystem::path& file)
                 next.letters.push_back(letter);
             }
         }
+        bool showDeath = false;
+        if (version == 6)
+        {
+            using namespace LetterChapter;
+            int stage = 0, route = 0, rune = 0;
+            if (!(in >> magic >> stage >> route >> rune >> next.chapter.runeReady >> next.chapter.hiddenMail
+                    >> next.chapter.postboxClue >> next.chapter.heardSignals >> showDeath)
+                || magic != "LETTER_RUN" || stage < 0 || stage > 4 || route < 0 || route > 2 || rune != route
+                || ((stage < 2) != (route == 0)) || (next.chapter.runeReady && !rune) || (next.bossAwake && stage != 2)
+                || (next.levelOneComplete != (stage == 4)) || next.chapter.heardSignals < 0
+                || next.chapter.heardSignals > 3 || (stage < 2 && next.chapter.heardSignals != 0)
+                || (next.chapter.hiddenMail && !next.chapter.postboxClue)
+                || (showDeath && (next.echoes.empty() || stage != 0)))
+            {
+                return false;
+            }
+            next.chapter.enabled = true;
+            next.chapter.stage = static_cast<Stage>(stage);
+            next.chapter.route = static_cast<Route>(route);
+            next.chapter.rune = static_cast<Rune>(rune);
+            next.boss.pos = Sentinel;
+            if (!next.ChapterAllows(next.player.pos) || next.chunks.size() > 23)
+            {
+                return false;
+            }
+            for (const auto& entry : next.chunks)
+            {
+                if (entry.first.first != 0 || entry.first.second < -22 || entry.first.second > 0)
+                {
+                    return false;
+                }
+            }
+            for (auto& echo : next.echoes)
+            {
+                int cause = 0;
+                if (!(in >> cause >> rune >> route) || cause < 0 || cause > 4 || route < 0 || route > 2 || rune != route
+                    || !Contains(echo.memory.pos) || echo.memory.hp != 0)
+                {
+                    return false;
+                }
+                echo.cause = static_cast<Cause>(cause);
+                echo.rune = static_cast<Rune>(rune);
+                echo.route = static_cast<Route>(route);
+            }
+        }
         if (!(in >> magic) || magic != "END")
         {
             return false;
@@ -492,12 +552,33 @@ bool Game::Load(const std::filesystem::path& file)
         }
         next.camera = next.player.pos;
         next.panel = Panel::None;
+        if (next.chapter.enabled)
+        {
+            if (!next.echoes.empty())
+            {
+                next.selectedEcho = static_cast<int>(next.echoes.size()) - 1;
+                next.archivePage = next.selectedEcho / 4;
+            }
+            if (showDeath)
+            {
+                next.panel = Panel::Death;
+            }
+            else if (next.chapter.stage == LetterChapter::Stage::Complete)
+            {
+                next.panel = Panel::LevelComplete;
+            }
+            else if (next.chapter.stage == LetterChapter::Stage::Letter)
+            {
+                next.panel = Panel::Briefing;
+            }
+        }
         next.savePath = savePath;
         next.invulnerable = 2;
         next.boss.cooldown = 2;
         next.Nearby();
         next.WorldEvent(L"세계 저장 불러오기 / 사건 기록은 새 구간부터 수집", IncidentKind::Story);
-        next.Notice(L"레벨 1 / 성장·드랍·보스·세계·유산 기록을 불러왔습니다.");
+        next.Notice(
+            next.chapter.enabled ? next.ChapterObjective() : L"레벨 1 / 성장·드랍·보스·세계·유산 기록을 불러왔습니다.");
         *this = std::move(next);
         return true;
     }

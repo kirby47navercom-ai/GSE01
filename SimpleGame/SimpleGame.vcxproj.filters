@@ -45,6 +45,7 @@
     <ClInclude Include="Game.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="LetterChapter.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Monitoring.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="GltfAsset.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ModelCatalog.h"><Filter>헤더 파일</Filter></ClInclude>
@@ -85,6 +86,8 @@
     <ClCompile Include="GamePersistence.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="LetterChapter.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="LetterChapterTests.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameTests.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

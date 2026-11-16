@@ -70,16 +70,15 @@ void GameScene::Sync()
 {
     auto& game = context.game;
     ++syncGeneration;
-    for (const Cell cell : game.active)
+    const auto syncChunk = [&](Cell cell, Chunk* data)
     {
         const std::string name = "chunk:" + std::to_string(cell.first) + ":" + std::to_string(cell.second);
         auto& chunk = Keep<Actor>(*world, name);
         chunk.layer = RenderLayer::Ground;
         chunk.position = {cell.first * ChunkSize, cell.second * ChunkSize};
-        auto& data = game.chunks.at(cell);
         auto& ground = Keep<GroundActor>(chunk, "ground");
         ground.layer = RenderLayer::Ground;
-        ground.hash = data.hash;
+        ground.hash = data ? data->hash : CellHash(cell, game.seed);
         const auto buildings = Buildings(cell, game.seed);
         for (int i = 0; i < static_cast<int>(buildings.size()); ++i)
         {
@@ -94,16 +93,16 @@ void GameScene::Sync()
             building.sanctuary = game.InTown(buildings[i].center) && i == 0;
             building.homeSlot = HouseSlot(cell, i);
 
-            if (i >= 2)
+            if (!data || i >= 2)
             {
                 continue;
             }
 
             auto& cache = Keep<CacheActor>(chunk, "cache:" + std::to_string(i));
             cache.position = i ? Vec{180, 550} : Vec{430, 420};
-            cache.taken = (data.flags & (i ? 2u : 1u)) != 0;
+            cache.taken = (data->flags & (i ? 2u : 1u)) != 0;
 
-            const auto& enemy = data.enemies[i];
+            const auto& enemy = data->enemies[i];
             if (enemy.hp > 0)
             {
                 auto& drone = Keep<DroneActor>(chunk, "drone:" + std::to_string(i));
@@ -119,11 +118,37 @@ void GameScene::Sync()
                 }
             }
         }
-        for (auto& drop : data.drops)
+        if (!data)
+        {
+            return;
+        }
+        for (auto& drop : data->drops)
         {
             auto& actor = Keep<DropActor>(chunk, RuntimeName("drop:", drop.actorId));
             actor.state = drop;
             actor.position = drop.pos - chunk.position;
+        }
+    };
+
+    if (game.chapter.enabled)
+    {
+        // Keep a full backdrop without adding playable or serialized chunks to the chapter.
+        const Cell center = CellAt(game.player.pos);
+        for (int y = -2; y <= 2; ++y)
+        {
+            for (int x = -2; x <= 2; ++x)
+            {
+                const Cell cell{center.first + x, center.second + y};
+                const auto found = game.chunks.find(cell);
+                syncChunk(cell, found == game.chunks.end() ? nullptr : &found->second);
+            }
+        }
+    }
+    else
+    {
+        for (const Cell cell : game.active)
+        {
+            syncChunk(cell, &game.chunks.at(cell));
         }
     }
 
@@ -185,8 +210,55 @@ void GameScene::Sync()
     }
     Keep<TerminalActor>(*world, "terminal").position = {550, 340};
     Keep<CitizenActor>(*world, "citizen").position = {135, 420};
-    for (const auto& echo : game.echoes)
+    if (game.chapter.enabled && game.chapter.stage != LetterChapter::Stage::Complete)
     {
+        const auto mark = [&](const char* name, Vec pos, Color color)
+        {
+            if (Length(pos - game.player.pos) > 850)
+            {
+                return;
+            }
+            auto& ring = Keep<RingActor>(*world, name);
+            ring.layer = RenderLayer::GroundEffects;
+            ring.position = pos;
+            ring.radius = 35;
+            ring.width = 3;
+            ring.color = color;
+        };
+        if (game.chapter.stage == LetterChapter::Stage::Route)
+        {
+            mark("letter-shop", LetterChapter::Shop, Gold);
+            mark("letter-signal", LetterChapter::Night, Violet);
+        }
+        else
+        {
+            mark("letter-target", game.ChapterDestination(), Gold);
+        }
+        if (game.chapter.stage == LetterChapter::Stage::Road)
+        {
+            if (game.chapter.heardSignals < 3)
+            {
+                mark("letter-relay", LetterChapter::Relays[game.chapter.heardSignals], Violet);
+                const Vec next = LetterChapter::Relays[game.chapter.heardSignals];
+                if (Length(next - game.player.pos) <= 850)
+                    Keep<TerminalActor>(*world, "letter-relay-terminal").position = next + Vec{42, 0};
+            }
+            if (game.chapter.postboxClue && game.chapter.heardSignals == 3 && !game.chapter.hiddenMail)
+            {
+                mark("letter-postbox", LetterChapter::Postbox, Violet);
+                if (Length(LetterChapter::Postbox - game.player.pos) <= 850)
+                {
+                    auto& postbox = Keep<SecretActor>(*world, "letter-postbox-model");
+                    postbox.position = LetterChapter::Postbox + Vec{35, 0};
+                    postbox.mailbox = true;
+                }
+            }
+        }
+    }
+    const size_t firstEcho = game.chapter.enabled && !game.echoes.empty() ? game.echoes.size() - 1 : 0;
+    for (size_t i = firstEcho; i < game.echoes.size(); ++i)
+    {
+        const auto& echo = game.echoes[i];
         if (Length(echo.pos - game.player.pos) < 1200)
         {
             auto& actor = Keep<EchoActor>(*world, "echo:" + std::to_string(echo.memory.id));

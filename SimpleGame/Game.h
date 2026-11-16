@@ -1,5 +1,6 @@
 #pragma once
 #include "Math.h"
+#include "LetterChapter.h"
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -64,7 +65,10 @@ enum class Panel
     Death,
     ConfirmDeath,
     ConfirmLoad,
-    LevelComplete
+    LevelComplete,
+    Letter,
+    LetterShop,
+    LetterSignal
 };
 const wchar_t* MoodName(Mood mood);
 const wchar_t* RoleName(Role role);
@@ -87,6 +91,9 @@ struct Echo
     float cooldown = 0, phase = 0;
     int talks = 0;
     bool met = false;
+    LetterChapter::Cause cause = LetterChapter::Cause::Unknown;
+    LetterChapter::Rune rune = LetterChapter::Rune::None;
+    LetterChapter::Route route = LetterChapter::Route::None;
 };
 
 struct Enemy
@@ -234,7 +241,19 @@ public:
     void Release(unsigned char key);
     void ClearInput();
     void Interact();
-    void Die();
+    void RequestLoad();
+    void Die(LetterChapter::Cause cause = LetterChapter::Cause::Unknown);
+    void StartLetterChapter();
+    void RestartLetterChapter();
+    bool ChapterInteract();
+    bool ChooseChapter(int choice);
+    void UpdateChapter(float dt);
+    bool ChapterAllows(Vec p) const;
+    Vec ChapterDestination() const;
+    std::wstring ChapterObjective() const;
+    std::wstring ChapterPrompt() const;
+    std::wstring ChapterLetter() const;
+    LetterChapter::Run chapter;
     void Choose(int choice);
     void Nearby();
     bool Save(const std::filesystem::path& file) const;
@@ -294,6 +313,7 @@ public:
     Vec shotDirection{1, 0};
     Vec camera{320, 380};
     Panel panel = Panel::Briefing;
+    Panel beforeLoad = Panel::None;
     std::array<bool, 256> keys{};
     bool dream = false, secretFound = false, rescued = false, fought = false, exchanged = false;
     int hope = 0, selectedEcho = -1, archivePage = 0, journalPage = 0;
@@ -328,3 +348,4 @@ private:
 int RunSelfTests();
 int RunFarmingTests();
 int RunDreamWorldTests();
+int RunLetterChapterTests();

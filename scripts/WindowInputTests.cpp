@@ -33,6 +33,7 @@ int main()
     };
     WindowOptions options;
     assert(parse({"game"}, options) && !options.seed && options.swapInterval == 0);
+    assert(parse({"game", "--sandbox"}, options) && options.sandbox);
     assert(parse({"game", "--seed", "0", "--swap-interval", "1"}, options));
     assert(options.seed && *options.seed == 0 && options.swapInterval == 1);
     assert(parse({"game", "--seed", "4294967295"}, options) && *options.seed == UINT32_MAX);

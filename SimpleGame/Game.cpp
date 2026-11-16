@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Game.h"
+#include <utility>
 #include <algorithm>
 #include <cctype>
 
@@ -113,9 +114,22 @@ void Game::Nearby()
         for (int x = -2; x <= 2; ++x)
         {
             const Cell c{center.first + x, center.second + y};
+            if (chapter.enabled && (c.first != 0 || c.second < -22 || c.second > 0))
+            {
+                continue;
+            }
             if (!chunks.count(c))
             {
-                chunks.emplace(c, GenerateChunk(c, seed));
+                Chunk chunk = GenerateChunk(c, seed);
+                if (chapter.enabled)
+                {
+                    const bool encounter =
+                        c.second == -14
+                        || (chapter.route == LetterChapter::Route::Shop && (c.second == -4 || c.second == -9));
+                    chunk.enemies[0].hp = encounter ? 60 : 0;
+                    chunk.enemies[1].hp = encounter && (chunk.hash & 1u) ? 60 : 0;
+                }
+                chunks.emplace(c, std::move(chunk));
             }
             active.push_back(c);
         }
@@ -158,12 +172,12 @@ void Game::Move(Vec& pos, Vec delta)
     for (int i = 0; i < steps; ++i)
     {
         Vec next = pos + Vec{delta.x, 0};
-        if (!Blocked(next))
+        if (!Blocked(next) && (&pos != &player.pos || ChapterAllows(next)))
         {
             pos = next;
         }
         next = pos + Vec{0, delta.y};
-        if (!Blocked(next))
+        if (!Blocked(next) && (&pos != &player.pos || ChapterAllows(next)))
         {
             pos = next;
         }
@@ -184,6 +198,10 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
     {
         return;
     }
+    if (chapter.enabled && &e == &boss && chapter.recovery <= 0)
+    {
+        return;
+    }
     e.hp = (std::max)(0, e.hp - damage);
     e.flash = .15f;
     if (!e.hp)
@@ -191,6 +209,12 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
         if (&e == &boss)
         {
             bossAwake = false;
+            if (chapter.enabled)
+            {
+                chapter.stage = LetterChapter::Stage::Delivery;
+                Notice(L"문지기가 길을 열었어요. 북쪽 서고에서 E로 편지를 배달하세요.");
+                return;
+            }
             levelOneComplete = true;
             ++hope;
             player.shards = (std::min)(1000000, player.shards + 8);
@@ -239,6 +263,22 @@ void Game::Attack()
     attack = .12f;
     attackCooldown = FireInterval();
     projectiles.push_back({player.pos, shotDirection, ShotRange, player.power});
+    if (chapter.runeReady)
+    {
+        if (chapter.rune == LetterChapter::Rune::Return)
+        {
+            projectiles.back().remaining = ShotRange * 1.5f;
+        }
+        else if (chapter.rune == LetterChapter::Rune::Split && projectiles.size() <= 62)
+        {
+            const Vec side{-shotDirection.y, shotDirection.x};
+            for (float offset : {-.14f, .14f})
+            {
+                projectiles.push_back({player.pos, Unit(shotDirection + side * offset), ShotRange, player.power / 2});
+            }
+        }
+        chapter.runeReady = false;
+    }
 }
 
 void Game::Update(float dt)
@@ -276,6 +316,7 @@ void Game::Update(float dt)
         dashCooldown = 1.1f;
         invulnerable = (std::max)(invulnerable, .25f);
         dashDirection = player.facing;
+        chapter.runeReady = chapter.rune != LetterChapter::Rune::None;
         ++player.dodges;
     }
     const Vec before = player.pos;
@@ -286,6 +327,10 @@ void Game::Update(float dt)
         Nearby();
     }
     camera = camera + (player.pos - camera) * (1.f - std::exp(-dt * 8.f));
+    if (chapter.enabled)
+    {
+        UpdateChapter(dt);
+    }
     if (autoFire || keys[' '])
     {
         Attack();
@@ -309,7 +354,7 @@ void Game::Update(float dt)
             auto& e = enemies[index];
             if (e.hp <= 0)
             {
-                if (!InTown(e.pos))
+                if (!chapter.enabled && !InTown(e.pos))
                 {
                     tick(e.respawn);
                     const Enemy spawn = GenerateChunk(cell, seed).enemies[index];
@@ -339,7 +384,7 @@ void Game::Update(float dt)
                         if (player.hp <= 0)
                         {
                             player.hp = 0;
-                            Die();
+                            Die(LetterChapter::Cause::Beast);
                             return;
                         }
                     }
@@ -361,6 +406,10 @@ void Game::Update(float dt)
     }
     for (auto& echo : echoes)
     {
+        if (chapter.enabled)
+        {
+            break; // Archive echoes are witnesses, not persistent combat power.
+        }
         if (Length(echo.pos - player.pos) > 1200)
         {
             continue;
@@ -453,7 +502,7 @@ Game::Target Game::Nearest() const
             offer(5, {575, 540}, cell);
         }
     }
-    for (size_t i = 0; i < echoes.size(); ++i)
+    for (size_t i = chapter.enabled && !echoes.empty() ? echoes.size() - 1 : 0; i < echoes.size(); ++i)
     {
         offer(6, echoes[i].pos, {}, static_cast<int>(i));
     }
@@ -462,6 +511,14 @@ Game::Target Game::Nearest() const
 
 std::wstring Game::Prompt() const
 {
+    if (chapter.enabled)
+    {
+        const auto prompt = ChapterPrompt();
+        if (!prompt.empty())
+        {
+            return prompt;
+        }
+    }
     switch (Nearest().kind)
     {
     case 1:
@@ -482,7 +539,16 @@ std::wstring Game::Prompt() const
 
 void Game::Interact()
 {
+    if (chapter.enabled && ChapterInteract())
+    {
+        return;
+    }
     Target target = Nearest();
+    if (chapter.enabled && (target.kind == 1 || target.kind == 2 || target.kind == 5))
+    {
+        Notice(ChapterObjective());
+        return;
+    }
     switch (target.kind)
     {
     case 1:
@@ -533,8 +599,25 @@ void Game::Interact()
     }
 }
 
+void Game::RequestLoad()
+{
+    if (panel != Panel::ConfirmLoad)
+    {
+        beforeLoad = panel;
+    }
+    panel = Panel::ConfirmLoad;
+    ClearInput();
+}
+
 std::wstring Game::EchoDialogue(const Echo& e) const
 {
+    if (chapter.enabled)
+    {
+        const Cell where = CellAt(e.memory.pos);
+        return std::wstring(L"난 ") + LetterChapter::RouteName(e.route) + L" 길을 택했어. 구역 "
+            + std::to_wstring(where.second) + L"에서 " + LetterChapter::CauseName(e.cause)
+            + L". 자세한 기록은 TAB을 눌러 읽어 봐.";
+    }
     // Offline fallback: variation uses only verified life data, never changes game state.
     const std::wstring opening = e.talks % 2 ? L"네 걸음이 낯설지 않아. " : L"이 골목을 전에 걸었던 것 같아. ";
     std::wstring memory;
@@ -553,7 +636,7 @@ std::wstring Game::EchoDialogue(const Echo& e) const
     return opening + memory + L" 마지막 감정은 '" + MoodName(e.memory.mood) + L"'이었어.";
 }
 
-void Game::Die()
+void Game::Die(LetterChapter::Cause cause)
 {
     WorldEvent(L"삶 " + std::to_wstring(player.id) + L" 사망 / 전승 NPC 생성",
         IncidentKind::Death,
@@ -566,6 +649,25 @@ void Game::Die()
     e.pos = player.pos;
     e.origin = player.pos;
     e.role = player.helped > 0 ? Role::Guardian : player.hits >= 3 ? Role::Hunter : Role::Wanderer;
+    e.cause = cause;
+    if (chapter.enabled)
+    {
+        e.rune = chapter.rune;
+        e.route = chapter.route;
+        // Keep the actual death location in memory; only the newest witness appears at the inn.
+        e.pos = e.origin = {350, 420};
+        if (echoes.size() >= LetterChapter::ArchiveLimit)
+        {
+            echoes.erase(echoes.begin());
+        }
+        echoes.push_back(e);
+        ++player.id;
+        RestartLetterChapter();
+        selectedEcho = static_cast<int>(echoes.size()) - 1;
+        archivePage = selectedEcho / 4;
+        panel = Panel::Death;
+        return;
+    }
     echoes.push_back(e);
     Life next;
     next.id = player.id + 1;
@@ -594,6 +696,10 @@ void Game::Die()
 
 void Game::Choose(int choice)
 {
+    if (ChooseChapter(choice))
+    {
+        return;
+    }
     if (panel == Panel::Trade)
     {
         if (choice == 1)
@@ -668,18 +774,44 @@ void Game::Press(unsigned char input)
     }
     if (key == 27)
     {
+        if (panel == Panel::ConfirmLoad)
+        {
+            panel = beforeLoad;
+            ClearInput();
+            return;
+        }
+        if (chapter.enabled && (panel == Panel::Briefing || panel == Panel::Death || panel == Panel::LevelComplete))
+        {
+            return;
+        }
         panel = panel == Panel::None ? Panel::Pause : Panel::None;
         ClearInput();
         return;
     }
     if (key == '\t')
     {
+        if (chapter.enabled && panel != Panel::None && panel != Panel::Archive && panel != Panel::Pause)
+        {
+            return;
+        }
         panel = panel == Panel::Archive ? Panel::None : Panel::Archive;
         ClearInput();
         return;
     }
     if (panel == Panel::Archive)
     {
+        if (chapter.enabled && key >= '1' && key <= '4')
+        {
+            const int index = archivePage * 4 + key - '1';
+            if (index < static_cast<int>(echoes.size()))
+            {
+                selectedEcho = index;
+                if (echoes[index].route != LetterChapter::Route::None)
+                {
+                    chapter.postboxClue = true;
+                }
+            }
+        }
         if (key == 'a')
         {
             archivePage = (std::max)(0, archivePage - 1);
@@ -690,17 +822,25 @@ void Game::Press(unsigned char input)
         }
         if (key == 'w')
         {
+            if (chapter.enabled)
+            {
+                selectedEcho = -1;
+            }
             journalPage = (std::max)(0, journalPage - 1);
         }
         if (key == 's')
         {
+            if (chapter.enabled)
+            {
+                selectedEcho = -1;
+            }
             journalPage = (std::min)((std::max)(0, static_cast<int>(journal.size()) - 1), journalPage + 1);
         }
         return;
     }
     if (panel == Panel::ConfirmDeath && key == 13)
     {
-        Die();
+        Die(LetterChapter::Cause::Abandoned);
         return;
     }
     if (panel == Panel::ConfirmLoad && key == 13)
@@ -708,8 +848,26 @@ void Game::Press(unsigned char input)
         const bool ok = Load(savePath);
         if (!ok)
         {
-            panel = Panel::None;
+            panel = beforeLoad;
             Notice(L"저장을 읽지 못했습니다. 현재 세계는 유지됩니다.");
+        }
+        return;
+    }
+    if (chapter.enabled && key == 13 && (panel == Panel::Death || panel == Panel::LevelComplete))
+    {
+        if (panel == Panel::LevelComplete)
+        {
+            RestartLetterChapter();
+        }
+        panel = Panel::Briefing;
+        ClearInput();
+        return;
+    }
+    if (panel == Panel::Letter || panel == Panel::LetterShop || panel == Panel::LetterSignal)
+    {
+        if (key == '1' || key == 13)
+        {
+            Choose(1);
         }
         return;
     }
@@ -755,7 +913,8 @@ void Game::Press(unsigned char input)
     {
         societyPage = std::clamp(societyPage + (key == ']' ? 1 : -1), 0, 4);
     }
-    if (key == 'p' || key == 'b' || key == 'v' || key == 'g' || key == 'z' || key == 'x' || key == 'i')
+    if (key == 'i'
+        || (!chapter.enabled && (key == 'p' || key == 'b' || key == 'v' || key == 'g' || key == 'z' || key == 'x')))
     {
         DreamAction(key);
     }
@@ -765,7 +924,7 @@ void Game::Press(unsigned char input)
         Notice(autoFire ? L"자동 발사 ON / 사거리 안의 보이는 적을 자동 조준"
                         : L"자동 발사 OFF / SPACE를 누르는 동안 자동 조준 사격");
     }
-    if (key == 't')
+    if (key == 't' && !chapter.enabled)
     {
         dream = !dream;
         player.mood = Mood::Wonder;
