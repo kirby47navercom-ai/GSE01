@@ -69,12 +69,23 @@ int RunLetterChapterTests()
                / (L"project13-letter-test-" + std::to_wstring(GetCurrentProcessId()) + L"-"
                    + std::to_wstring(GetTickCount64()) + L".txt");
         Game loaded;
+        {
+            Game background(42);
+            background.StartLetterChapter();
+            const size_t originalChunks = background.chunks.size();
+            background.UpdateResidents(1.f / 60);
+            require(background.chunks.size() == originalChunks,
+                "background hunters do not extend the finite chapter save map");
+            require(background.Save(save) && loaded.Load(save) && loaded.chapter.enabled,
+                "chapter remains loadable after actual resident simulation");
+        }
         require(
             g.Save(save) && loaded.Load(save) && loaded.panel == Panel::Death && loaded.echoes[0].cause == Cause::Beast,
             "v6 death book round trip");
         g.Press(13);
         require(g.panel == Panel::Briefing, "new run returns to separate briefing");
         g.Press(13);
+        require(g.panel == Panel::None, "new briefing can be dismissed");
         g.Press('\t');
         g.Press('1');
         require(g.chapter.postboxClue, "reading the archived route opens the clue");

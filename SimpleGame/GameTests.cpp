@@ -44,6 +44,16 @@ int RunSelfTests()
         walk.panel = Panel::Pause;
         walk.Update(1.f / 60);
         require(Length(walk.player.pos - paused) == 0, "pause freezes simulation");
+        {
+            Game notebook;
+            notebook.panel = Panel::None;
+            notebook.Press('n');
+            notebook.Press(']');
+            require(notebook.showSociety && notebook.societyPage == 1, "resident notebook advances a page");
+            notebook.Release(']');
+            notebook.Press('[');
+            require(notebook.societyPage == 0, "resident notebook returns a page");
+        }
         game.player.pos = {430, 420};
         game.Interact();
         const int shards = game.player.shards;

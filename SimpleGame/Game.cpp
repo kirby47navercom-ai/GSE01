@@ -416,7 +416,7 @@ void Game::Update(float dt)
                     }
                 }
             }
-            else if (distance < 280)
+            else if ((targetPlayer || targetNpc) && distance < 280)
             {
                 if (distance > 67)
                 {

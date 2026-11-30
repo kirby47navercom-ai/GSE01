@@ -418,35 +418,41 @@ void Game::UpdateResidents(float dt)
             else if (npc.job == Vocation::Hunter)
             {
                 const Cell cell = CellAt(goal);
-                if (!chunks.count(cell))
+                // Chapter encounters are generated only by Nearby; background hunters
+                // must not add sandbox chunks that the v6 reader rejects.
+                if (!chapter.enabled && !chunks.count(cell))
                 {
                     chunks.emplace(cell, GenerateChunk(cell, seed));
                 }
-                for (auto& enemy : chunks.at(cell).enemies)
+                const auto hunting = chunks.find(cell);
+                if (hunting != chunks.end())
                 {
-                    if (enemy.hp <= 0)
+                    for (auto& enemy : hunting->second.enemies)
                     {
-                        continue;
-                    }
-                    goal = enemy.pos;
-                    if (Length(goal - npc.body.pos) < 170 && npc.timer <= 0 && ClearPath(npc.body.pos, goal))
-                    {
-                        Hit(enemy, 20, false);
-                        npc.body.hp = (std::max)(1, npc.body.hp - 4);
-                        npc.timer = .9f;
-                        if (enemy.hp == 0)
+                        if (enemy.hp <= 0)
                         {
-                            npc.goods = (std::min)(100, npc.goods + 1);
-                            npc.maxHp = (std::min)(180, npc.maxHp + 2);
-                            npc.victories = (std::min)(1000000, npc.victories + 1);
-                            WorldEvent(npc.name + L" 사냥 성공 / 꿈결+1 최대체력+2",
-                                IncidentKind::Hunt,
-                                npc.id,
-                                0,
-                                npc.villageId);
+                            continue;
                         }
+                        goal = enemy.pos;
+                        if (Length(goal - npc.body.pos) < 170 && npc.timer <= 0 && ClearPath(npc.body.pos, goal))
+                        {
+                            Hit(enemy, 20, false);
+                            npc.body.hp = (std::max)(1, npc.body.hp - 4);
+                            npc.timer = .9f;
+                            if (enemy.hp == 0)
+                            {
+                                npc.goods = (std::min)(100, npc.goods + 1);
+                                npc.maxHp = (std::min)(180, npc.maxHp + 2);
+                                npc.victories = (std::min)(1000000, npc.victories + 1);
+                                WorldEvent(npc.name + L" 사냥 성공 / 꿈결+1 최대체력+2",
+                                    IncidentKind::Hunt,
+                                    npc.id,
+                                    0,
+                                    npc.villageId);
+                            }
+                        }
+                        break;
                     }
-                    break;
                 }
             }
             else if (Length(goal - npc.body.pos) < 35 && npc.timer <= 0)
@@ -690,27 +696,38 @@ int RunDreamWorldTests()
             Game combat(3917);
             combat.panel = Panel::None;
             combat.active.clear();
+            combat.chunks.clear();
             combat.player.pos = {20000, 20000};
             combat.residents.clear();
             Resident target;
             target.id = 1;
-            target.body.pos = {500, 420};
+            target.body.pos = {2100, 420};
+            target.job = Vocation::Merchant;
             target.body.hp = target.maxHp = 100;
             combat.residents.push_back(target);
-            Cell cell{1, 0};
+            Cell cell{3, 0};
             auto chunk = GenerateChunk(cell, combat.seed);
-            chunk.enemies.clear();
+            for (auto& enemy : chunk.enemies)
+            {
+                enemy.hp = 0;
+            }
             Enemy attacker;
-            attacker.pos = {540, 420};
+            attacker.pos = {2140, 420};
             attacker.hp = 60;
             attacker.windup = .01f;
-            attacker.aim = {500, 420};
-            chunk.enemies.push_back(attacker);
+            attacker.aim = target.body.pos;
+            chunk.enemies[0] = attacker;
             combat.chunks.emplace(cell, std::move(chunk));
             combat.active.push_back(cell);
             combat.Update(.02f);
             require(combat.residents[0].body.hp == 82, "world monster attacks nearby NPC");
-            require(combat.residents[0].hostility == 15, "monster attack records NPC hostility");
+            require(combat.residents[0].hostility == 0, "monster damage is not attributed to the player");
+            combat.residents.clear();
+            combat.player.pos = VillageCenter(0);
+            auto& idleMonster = combat.chunks.at(cell).enemies[0];
+            idleMonster.windup = idleMonster.cooldown = 0;
+            combat.Update(.02f);
+            require(idleMonster.windup == 0, "monster without a valid target does not attack its own position");
         }
         game.DreamAction('p');
         require(game.pkMode && !game.autoFire, "PK requires explicit activation");

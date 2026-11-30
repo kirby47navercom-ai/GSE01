@@ -3,6 +3,10 @@ $root = Split-Path $PSScriptRoot -Parent
 $ui = Get-Content -LiteralPath (Join-Path $root 'SimpleGame/UIActors.cpp') -Raw -Encoding UTF8
 $game = Get-Content -LiteralPath (Join-Path $root 'SimpleGame/Game.h') -Raw -Encoding UTF8
 $app = Get-Content -LiteralPath (Join-Path $root 'SimpleGame/SimpleGame.cpp') -Raw -Encoding UTF8
+if ($app -notmatch "if\s*\(renderer\s*&&\s*!game\.showSociety\s*&&\s*\(key == '\[' \|\| key == '\]'\)\)")
+{
+    throw 'Exposure hotkeys must not swallow resident notebook page keys.'
+}
 $drawing = Get-Content -LiteralPath (Join-Path $root 'SimpleGame/SceneDrawing.cpp') -Raw -Encoding UTF8
 $world = Get-Content -LiteralPath (Join-Path $root 'SimpleGame/WorldActors.cpp') -Raw -Encoding UTF8
 $scene = Get-Content -LiteralPath (Join-Path $root 'SimpleGame/GameScene.cpp') -Raw -Encoding UTF8

@@ -277,7 +277,7 @@ namespace
 
     void KeyDown(unsigned char key)
     {
-        if (renderer && (key == '[' || key == ']'))
+        if (renderer && !game.showSociety && (key == '[' || key == ']'))
         {
             renderer->post.exposure = std::clamp(renderer->post.exposure + (key == ']' ? .1f : -.1f), .25f, 3.f);
             sceneContext.showPostSettings = true;
