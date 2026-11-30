@@ -466,13 +466,13 @@ bool Game::Load(const std::filesystem::path& file)
             next.chapter.route = static_cast<Route>(route);
             next.chapter.rune = static_cast<Rune>(rune);
             next.boss.pos = Sentinel;
-            if (!next.ChapterAllows(next.player.pos) || next.chunks.size() > 23)
+            if (!next.ChapterAllows(next.player.pos))
             {
                 return false;
             }
             for (const auto& entry : next.chunks)
             {
-                if (entry.first.first != 0 || entry.first.second < -22 || entry.first.second > 0)
+                if (!ContainsCell(entry.first.first, entry.first.second))
                 {
                     return false;
                 }
@@ -481,7 +481,7 @@ bool Game::Load(const std::filesystem::path& file)
             {
                 int cause = 0;
                 if (!(in >> cause >> rune >> route) || cause < 0 || cause > 4 || route < 0 || route > 2 || rune != route
-                    || !Contains(echo.memory.pos) || echo.memory.hp != 0)
+                    || !next.ChapterAllows(echo.memory.pos) || echo.memory.hp != 0)
                 {
                     return false;
                 }

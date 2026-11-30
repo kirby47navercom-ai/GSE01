@@ -21,7 +21,14 @@ int RunLetterChapterTests()
         {
             Game g(seed * 7919);
             g.StartLetterChapter();
-            require(g.active.size() == 3 && !g.ChapterAllows({350, ForkGate - 1}), "finite start and route gate");
+            require(g.active.size() == 25 && !g.ChapterAllows({28 * ChunkSize, 420}), "finite open world");
+            for (int village = 0; village < VillageCount; ++village)
+            {
+                require(g.ChapterAllows(VillageCenter(village)), "all seven villages accessible before the letter");
+            }
+            g.player.pos = {620, 420};
+            g.Move(g.player.pos, {60, 0});
+            require(g.player.pos.x > 650, "walk across the former side wall");
             require(g.ClearPath({350, 420}, Archive) && g.ClearPath({350, Shop.y}, Shop)
                         && g.ClearPath({350, Sender.y}, Sender),
                 "seeded chapter objectives reachable via center lane");
@@ -36,16 +43,16 @@ int RunLetterChapterTests()
         require(g.panel == Panel::Letter, "sender opens story scene");
         g.Choose(1);
         require(g.chapter.stage == Stage::Route && g.player.shards == 3, "accept letter and stipend");
-        g.player.pos = {350, ForkGate};
+        g.player.pos = {350, -800};
         g.Nearby();
         require(g.chunks.at({0, -4}).enemies[0].hp == 0, "unselected route has no ambush");
         g.player.pos = Shop;
         g.Interact();
         require(g.panel == Panel::LetterShop, "shop accessible");
         g.Choose(1);
-        require(g.chapter.rune == Rune::Split && g.player.shards == 0 && g.ChapterAllows({350, ForkGate - 1})
-                    && !g.ChapterAllows(Archive),
-            "buy rune, open road, keep archive sealed");
+        g.player.pos = Archive;
+        require(g.chapter.rune == Rune::Split && g.player.shards == 0 && !g.ChapterInteract(),
+            "visiting the archive before delivery does not complete the story");
         require(g.chunks.at({0, -4}).enemies[0].hp == 60, "shop route activates already visible ambush");
         g.player.pos = Sentinel + Vec{0, 230};
         g.Nearby();
@@ -72,12 +79,15 @@ int RunLetterChapterTests()
         {
             Game background(42);
             background.StartLetterChapter();
+            background.player.pos = VillageCenter(1);
+            background.Nearby();
             const size_t originalChunks = background.chunks.size();
             background.UpdateResidents(1.f / 60);
             require(background.chunks.size() == originalChunks,
                 "background hunters do not extend the finite chapter save map");
-            require(background.Save(save) && loaded.Load(save) && loaded.chapter.enabled,
-                "chapter remains loadable after actual resident simulation");
+            require(background.Save(save) && loaded.Load(save) && loaded.chapter.enabled
+                        && CellAt(loaded.player.pos) == CellAt(VillageCenter(1)),
+                "chapter restores exploration in another village before accepting the letter");
         }
         require(
             g.Save(save) && loaded.Load(save) && loaded.panel == Panel::Death && loaded.echoes[0].cause == Cause::Beast,

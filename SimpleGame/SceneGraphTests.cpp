@@ -255,27 +255,23 @@ int RunSceneGraphTests()
 
         game.StartLetterChapter();
         scene.Sync();
-        const auto hasBackdrop = [&](const char* name)
+        const auto hasPlayableTile = [&](const char* name)
         {
             const auto* tile = world->FindChild(name);
             return tile && dynamic_cast<const GroundActor*>(tile->FindChild("ground"))
                 && dynamic_cast<const BuildingActor*>(tile->FindChild("building:0"))
-                && !tile->FindChild("cache:0") && !tile->FindChild("drone:0");
+                && tile->FindChild("cache:0");
         };
-        require(hasBackdrop("chunk:-2:0") && hasBackdrop("chunk:2:0") && hasBackdrop("chunk:0:2"),
-            "letter chapter renders ground and buildings beyond the playable lane");
-        require(game.active.size() == 3 && game.chunks.size() == 3
-                    && world->FindChild("chunk:0:0")->FindChild("cache:0")
-                    && !game.ChapterAllows({650, 420}),
-            "backdrop leaves encounter, save and movement boundaries unchanged");
+        require(hasPlayableTile("chunk:-2:0") && hasPlayableTile("chunk:2:0") && hasPlayableTile("chunk:0:2"),
+            "chapter renders playable ground and buildings around the player");
 
         game.chapter.route = LetterChapter::Route::Night;
         game.player.pos = {350, -3200};
         game.Nearby();
         scene.Sync();
-        require(hasBackdrop("chunk:-2:-5") && !world->FindChild("chunk:-2:0")
-                    && !game.chunks.count({-2, -5}),
-            "letter backdrop follows the player and discards old render-only actors");
+        require(hasPlayableTile("chunk:-2:-5") && !world->FindChild("chunk:-2:0")
+                    && game.chunks.count({-2, 0}),
+            "chapter streams nearby actors and retains explored chunks");
         std::cout << checks << " scene graph checks passed.\n";
         return 0;
     }

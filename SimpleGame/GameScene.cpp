@@ -70,7 +70,7 @@ void GameScene::Sync()
 {
     auto& game = context.game;
     ++syncGeneration;
-    const auto syncChunk = [&](Cell cell, Chunk* data)
+    const auto syncChunk = [&](Cell cell, Chunk& data)
     {
         const std::string name = "chunk:" + std::to_string(cell.first) + ":" + std::to_string(cell.second);
         auto& chunk = Keep<Actor>(*world, name);
@@ -78,7 +78,7 @@ void GameScene::Sync()
         chunk.position = {cell.first * ChunkSize, cell.second * ChunkSize};
         auto& ground = Keep<GroundActor>(chunk, "ground");
         ground.layer = RenderLayer::Ground;
-        ground.hash = data ? data->hash : CellHash(cell, game.seed);
+        ground.hash = data.hash;
         const auto buildings = Buildings(cell, game.seed);
         for (int i = 0; i < static_cast<int>(buildings.size()); ++i)
         {
@@ -93,16 +93,16 @@ void GameScene::Sync()
             building.sanctuary = game.InTown(buildings[i].center) && i == 0;
             building.homeSlot = HouseSlot(cell, i);
 
-            if (!data || i >= 2)
+            if (i >= 2)
             {
                 continue;
             }
 
             auto& cache = Keep<CacheActor>(chunk, "cache:" + std::to_string(i));
             cache.position = i ? Vec{180, 550} : Vec{430, 420};
-            cache.taken = (data->flags & (i ? 2u : 1u)) != 0;
+            cache.taken = (data.flags & (i ? 2u : 1u)) != 0;
 
-            const auto& enemy = data->enemies[i];
+            const auto& enemy = data.enemies[i];
             if (enemy.hp > 0)
             {
                 auto& drone = Keep<DroneActor>(chunk, "drone:" + std::to_string(i));
@@ -118,11 +118,7 @@ void GameScene::Sync()
                 }
             }
         }
-        if (!data)
-        {
-            return;
-        }
-        for (auto& drop : data->drops)
+        for (auto& drop : data.drops)
         {
             auto& actor = Keep<DropActor>(chunk, RuntimeName("drop:", drop.actorId));
             actor.state = drop;
@@ -130,26 +126,9 @@ void GameScene::Sync()
         }
     };
 
-    if (game.chapter.enabled)
+    for (const Cell cell : game.active)
     {
-        // Keep a full backdrop without adding playable or serialized chunks to the chapter.
-        const Cell center = CellAt(game.player.pos);
-        for (int y = -2; y <= 2; ++y)
-        {
-            for (int x = -2; x <= 2; ++x)
-            {
-                const Cell cell{center.first + x, center.second + y};
-                const auto found = game.chunks.find(cell);
-                syncChunk(cell, found == game.chunks.end() ? nullptr : &found->second);
-            }
-        }
-    }
-    else
-    {
-        for (const Cell cell : game.active)
-        {
-            syncChunk(cell, &game.chunks.at(cell));
-        }
+        syncChunk(cell, game.chunks.at(cell));
     }
 
     auto& player = Keep<PlayerActor>(*world, "player");

@@ -49,11 +49,9 @@ namespace LetterChapter
     inline constexpr Vec Postbox{350, -8540}, Sentinel{350, -12420}, Archive{350, -13660};
     inline constexpr Vec Relays[] = {{350, -1920}, {350, -5120}, {350, -8320}};
     inline constexpr int ArchiveLimit = 4096;
-    inline constexpr float ForkGate = -800, ArchiveGate = -12600;
-
-    inline constexpr bool Contains(Vec p)
+    inline constexpr bool ContainsCell(int x, int y)
     {
-        return p.x >= 16 && p.x <= 624 && p.y >= -14060 && p.y <= 570;
+        return x >= -27 && x <= 27 && y >= -25 && y <= 25;
     }
 
     const wchar_t* RuneName(Rune rune);

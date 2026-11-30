@@ -114,14 +114,14 @@ void Game::Nearby()
         for (int x = -2; x <= 2; ++x)
         {
             const Cell c{center.first + x, center.second + y};
-            if (chapter.enabled && (c.first != 0 || c.second < -22 || c.second > 0))
+            if (chapter.enabled && !LetterChapter::ContainsCell(c.first, c.second))
             {
                 continue;
             }
             if (!chunks.count(c))
             {
                 Chunk chunk = GenerateChunk(c, seed);
-                if (chapter.enabled)
+                if (chapter.enabled && c.first == 0 && c.second >= -22 && c.second <= 0)
                 {
                     const bool encounter =
                         c.second == -14

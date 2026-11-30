@@ -81,9 +81,8 @@ void Game::RestartLetterChapter()
 
 bool Game::ChapterAllows(Vec p) const
 {
-    return !chapter.enabled
-           || (Contains(p) && (chapter.route != Route::None || p.y >= ForkGate)
-               && (chapter.stage >= Stage::Delivery || p.y >= ArchiveGate));
+    const Cell cell = CellAt(p);
+    return !chapter.enabled || ContainsCell(cell.first, cell.second);
 }
 
 Vec Game::ChapterDestination() const
@@ -213,9 +212,13 @@ bool Game::ChooseChapter(int choice)
         chapter.route = Route::Shop;
         chapter.rune = Rune::Split;
         chapter.stage = Stage::Road;
-        // The player can reveal this chunk at the closed gate before choosing a route.
-        if (auto early = chunks.find({0, -4}); early != chunks.end())
+        for (int row : {-4, -9})
         {
+            auto early = chunks.find({0, row});
+            if (early == chunks.end())
+            {
+                continue;
+            }
             early->second.enemies = GenerateChunk(early->first, seed).enemies;
             if (!(early->second.hash & 1u))
             {
@@ -245,7 +248,7 @@ void Game::UpdateChapter(float dt)
     {
         return;
     }
-    if (chapter.heardSignals < 3 && player.pos.y <= Relays[chapter.heardSignals].y)
+    if (chapter.heardSignals < 3 && Length(player.pos - Relays[chapter.heardSignals]) <= 160)
     {
         ++chapter.heardSignals;
         Notice(chapter.heardSignals == 3 && chapter.postboxClue
