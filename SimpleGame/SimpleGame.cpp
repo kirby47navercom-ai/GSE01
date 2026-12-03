@@ -16,6 +16,7 @@ This program is distributed WITHOUT ANY WARRANTY.
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <future>
 #include <iomanip>
 #include <locale>
 #include <iostream>
@@ -244,12 +245,23 @@ namespace
         previousLogMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - logStart).count();
     }
 
+    std::future<bool> saveTask;
+    void FinishSave(bool wait)
+    {
+        if (!saveTask.valid() || (!wait && saveTask.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return;
+        bool ok = false;
+        try { ok = saveTask.get(); } catch (const std::exception&) {}
+        game.slotStatus = game.message = ok ? L"저장 완료" : L"저장 실패 · 파일 크기, 경로와 디스크 공간을 확인하세요.";
+        game.messageTime = 6;
+    }
+
     void Tick()
     {
         if (closing)
         {
             return;
         }
+        FinishSave(false);
         const bool focused = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE;
         if (!focused)
         {
@@ -351,10 +363,19 @@ namespace
         }
         if (key == GLFW_KEY_F5)
         {
-            game.RequestSave();
+            FinishSave(false);
+            if (saveTask.valid()) return;
+            try
+            {
+                saveTask = std::async(std::launch::async, [snapshot = game]() { return snapshot.Save(snapshot.savePath); });
+                game.slotStatus = game.message = L"저장 중…";
+            }
+            catch (const std::exception&) { game.slotStatus = game.message = L"저장을 시작하지 못했어요."; }
+            game.messageTime = 6;
         }
         if (key == GLFW_KEY_F9)
         {
+            FinishSave(true);
             game.RequestLoad();
             if (scene) scene->InputChanged();
         }
@@ -446,6 +467,7 @@ using FrameClock = std::chrono::steady_clock;
     void Close()
     {
         closing = true;
+        FinishSave(true);
         GameAudio::Close();
         scene.reset();
         sceneContext.renderer = nullptr;
