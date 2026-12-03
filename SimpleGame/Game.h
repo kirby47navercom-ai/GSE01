@@ -250,6 +250,8 @@ public:
     void RequestLoad();
     void RequestSave();
     void Die(LetterChapter::Cause cause = LetterChapter::Cause::Unknown);
+    int ReplyVillage() const;
+    bool ReadReplyWitness(const Resident& npc);
     void StartLetterChapter();
     void RestartLetterChapter();
     bool ChapterInteract();

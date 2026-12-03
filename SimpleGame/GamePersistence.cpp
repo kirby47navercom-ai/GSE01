@@ -127,7 +127,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE " << (chapter.enabled ? 9 : 10) << '\n'
+    out << "PROJECT13_SAVE " << (chapter.enabled ? 11 : 10) << '\n'
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -207,6 +207,7 @@ bool Game::Save(const std::filesystem::path& file) const
         out << "BRIEFING " << (chapter.stage == LetterChapter::Stage::Letter &&
             (panel == Panel::Briefing || (panel == Panel::ConfirmLoad && beforeLoad == Panel::Briefing)))
             << '\n';
+        out << "REPLIES " << chapter.address << ' ' << chapter.forwarded << '\n';
     }
     out << "COMBAT " << attack << ' ' << attackCooldown << ' ' << shotDirection.x << ' ' << shotDirection.y
         << ' ' << projectiles.size() << '\n';
@@ -241,7 +242,7 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 10))
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 11))
         {
             return false;
         }
@@ -465,15 +466,15 @@ bool Game::Load(const std::filesystem::path& file)
             }
         }
         bool showDeath = false;
-        if (version >= 6 && version <= 9)
+        if (version >= 6 && version != 10)
         {
             using namespace LetterChapter;
             int stage = 0, route = 0, rune = 0;
             if (!(in >> magic >> stage >> route >> rune >> next.chapter.runeReady >> next.chapter.hiddenMail
                     >> next.chapter.postboxClue >> next.chapter.heardSignals >> showDeath)
-                || magic != "LETTER_RUN" || stage < 0 || stage > 4 || route < 0 || route > 2 || rune != route
+                || magic != "LETTER_RUN" || stage < 0 || stage > (version == 11 ? static_cast<int>(Stage::Closed) : 4) || route < 0 || route > 2 || rune != route
                 || ((stage < 2) != (route == 0)) || (next.chapter.runeReady && !rune) || (next.bossAwake && stage != 2)
-                || (next.levelOneComplete != (stage == 4)) || next.chapter.heardSignals < 0
+                || (next.levelOneComplete != (stage >= 4)) || next.chapter.heardSignals < 0
                 || next.chapter.heardSignals > 3 || (stage < 2 && next.chapter.heardSignals != 0)
                 || (next.chapter.hiddenMail && !next.chapter.postboxClue)
                 || (showDeath && (next.echoes.empty() || stage != 0)))
@@ -511,7 +512,7 @@ bool Game::Load(const std::filesystem::path& file)
         }
         next.invulnerable = 2;
         next.boss.cooldown = 2;
-        if (version >= 7 && version <= 9)
+        if (version >= 7 && version != 10)
         {
             auto& b = next.boss;
             const auto timer = [](float value, float limit) { return std::isfinite(value) && value >= 0 && value <= limit; };
@@ -525,9 +526,16 @@ bool Game::Load(const std::filesystem::path& file)
         }
         // Earlier slots recorded the letter stage only. Resume those runs in the world.
         bool showBriefing = false;
-        if (version >= 8 && version <= 9 && (!(in >> magic >> showBriefing) || magic != "BRIEFING"
+        if (version >= 8 && version != 10 && (!(in >> magic >> showBriefing) || magic != "BRIEFING"
                 || (showBriefing && (showDeath || next.chapter.stage != LetterChapter::Stage::Letter))))
             return false;
+        if (version == 11)
+        {
+            if (!(in >> magic >> next.chapter.address >> next.chapter.forwarded) || magic != "REPLIES"
+                || next.chapter.address < -1 || next.chapter.address >= HomesPerVillage
+                || ((next.chapter.stage >= LetterChapter::Stage::Address) != (next.chapter.address >= 0))
+                || (next.chapter.forwarded && next.chapter.stage < LetterChapter::Stage::Replies)) return false;
+        }
         if (version >= 9)
         {
             size_t shots;
@@ -618,7 +626,7 @@ bool Game::Load(const std::filesystem::path& file)
             {
                 next.panel = Panel::Death;
             }
-            else if (next.chapter.stage == LetterChapter::Stage::Complete)
+            else if (next.chapter.stage == LetterChapter::Stage::Complete || next.chapter.stage == LetterChapter::Stage::Closed)
             {
                 next.panel = Panel::LevelComplete;
             }

@@ -118,6 +118,7 @@ bool Game::StartMigration(Resident& npc, int destination)
     {
         return false;
     }
+    if (chapter.stage == LetterChapter::Stage::Address && destination == ReplyVillage()) occupied[chapter.address] = true;
     const auto vacant = std::find(occupied.begin(), occupied.end(), false);
     if (vacant == occupied.end())
     {

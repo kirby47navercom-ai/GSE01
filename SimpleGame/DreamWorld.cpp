@@ -540,6 +540,7 @@ void Game::DreamAction(unsigned char key)
     {
         if (const auto* npc = NearestResident(130))
         {
+            if (chapter.enabled && ReadReplyWitness(*npc)) return;
             const auto describeNews = [&](const VillageNews& news)
             {
                 const int age = static_cast<int>((societyTime - news.time) / 60.f);

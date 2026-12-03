@@ -963,6 +963,14 @@ void Game::Press(unsigned char input)
     }
     if (chapter.enabled && key == 13 && (panel == Panel::Death || panel == Panel::LevelComplete))
     {
+        if (panel == Panel::LevelComplete && chapter.stage == LetterChapter::Stage::Complete)
+        {
+            chapter.stage = LetterChapter::Stage::Replies;
+            panel = Panel::None;
+            Notice(L"같은 이름으로 답장이 두 통 왔어요. 두 마을 주민에게 발신 시각과 주소를 물어보세요.");
+            ClearInput();
+            return;
+        }
         if (panel == Panel::LevelComplete)
         {
             RestartLetterChapter();

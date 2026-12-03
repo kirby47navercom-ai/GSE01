@@ -230,11 +230,11 @@ int RunLetterChapterTests()
             std::string legacy6, legacy7, line;
             while (std::getline(current, line))
             {
-                if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0)
+                if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0 && line.rfind("REPLIES ", 0) != 0)
                 {
-                    legacy7 += (line == "PROJECT13_SAVE 9" ? "PROJECT13_SAVE 7" : line) + "\n";
+                    legacy7 += (line == "PROJECT13_SAVE 11" ? "PROJECT13_SAVE 7" : line) + "\n";
                     if (line.rfind("SENTINEL ", 0) != 0)
-                        legacy6 += (line == "PROJECT13_SAVE 9" ? "PROJECT13_SAVE 6" : line) + "\n";
+                        legacy6 += (line == "PROJECT13_SAVE 11" ? "PROJECT13_SAVE 6" : line) + "\n";
                 }
             }
             current.close();
@@ -345,9 +345,26 @@ int RunLetterChapterTests()
                     && loaded.echoes.size() == g.echoes.size() && loaded.player.hp == g.player.hp,
             "completion and cosmetic unlock round trip");
         g.Press(13);
-        require(
-            g.panel == Panel::Briefing && g.chapter.hiddenMail && g.echoes.size() == 1 && g.chapter.rune == Rune::None,
-            "another run retains knowledge, not power");
+        require(g.chapter.stage == Stage::Replies && g.panel == Panel::None, "first delivery leads to two replies");
+        for (int town : {3 - g.ReplyVillage(), g.ReplyVillage()})
+        {
+            auto witness = std::find_if(g.residents.begin(), g.residents.end(), [&](const Resident& npc)
+                {return npc.villageId == town && npc.body.hp > 0 && VillageAt(npc.body.pos) == town;});
+            require(witness != g.residents.end(), "local witness exists");
+            g.player.pos = witness->body.pos;
+            g.Nearby();
+            g.DreamAction('i');
+            require(g.Save(save) && loaded.Load(save) && loaded.chapter.stage == g.chapter.stage &&
+                loaded.chapter.forwarded == g.chapter.forwarded && loaded.chapter.address == g.chapter.address, "witness survives reload");
+        }
+        require(g.chapter.stage == Stage::Address && g.chapter.forwarded, "witness provides a vacant address");
+        g.player.pos = g.ChapterDestinations().primary;
+        g.Nearby();
+        require(!g.Blocked(g.player.pos) && g.ChapterInteract(), "letter box at the vacant home");
+        g.player.pos = Archive;
+        require(g.ChapterInteract() && g.chapter.stage == Stage::Closed, "report both names");
+        g.Press(13);
+        require(g.panel == Panel::Briefing && g.chapter.hiddenMail && g.chapter.rune == Rune::None, "fresh run after case closes");
         const int shopFights = MeasureRoad(Route::Shop);
         const int nightFights = MeasureRoad(Route::Night);
         require(shopFights > nightFights && nightFights >= 1, "branch-specific combat pacing");

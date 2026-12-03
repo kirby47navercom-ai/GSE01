@@ -500,7 +500,7 @@ void HUDActor::Draw(SceneContext& context) const
     const float h = route ? 218.f : road ? 179.f : showRune || !g.chapter.enabled ? 139.f : 105.f;
     HudPlate(r, context.nightMailPanel, 18, 21, route ? 620.f : 451.f, h);
     Seal(r, 43, 47, 9);
-    Text(r, 65, 34, g.chapter.enabled ? L"01 · 배달되지 않은 편지" : L"끝나지 않는 새벽", 17, Accent, 340);
+    Text(r, 65, 34, g.chapter.stage >= LetterChapter::Stage::Replies ? L"02 · 수신인이 두 명인 편지" : g.chapter.enabled ? L"01 · 배달되지 않은 편지" : L"끝나지 않는 새벽", 17, Accent, 340);
     const std::wstring objective = g.chapter.enabled     ? g.ChapterObjective()
                                    : g.levelOneComplete  ? g.Objective()
                                    : g.bossAwake         ? g.Objective()
@@ -891,7 +891,7 @@ void PanelActor::Draw(SceneContext& context) const
         {
             Sheet(r,
                 death ? context.archive : context.arrival,
-                death ? L"사망의 책" : L"배달 완료",
+                death ? L"사망의 책" : g.chapter.stage == LetterChapter::Stage::Closed ? L"두 이름의 복원" : L"배달 완료",
                 death ? L"당신의 마지막 순간이 한 권의 책으로 남았어요."
                       : L"지워진 이름들이 서고의 장부에 다시 돌아왔어요.");
             if (death && context.memoryBook.texture)
@@ -922,12 +922,12 @@ void PanelActor::Draw(SceneContext& context) const
                 Text(r,
                     66,
                     270,
-                    L"편지의 발신인은 문지기였어요.\n그는 사람을 막는 대신, 그들의 이름을 지키고 있었어요.",
+                    g.chapter.stage == LetterChapter::Stage::Closed ? L"죽은 형에게는 사망 기록을, 살아 있는 동생에게는 주소를 돌려줬어요.\n다음 우편은 두 사람의 이름을 혼동하지 않을 거예요." : L"되찾은 이름으로 답장이 두 통 왔어요.\n유리새벽과 월영 정원. 같은 사람이 두 곳에 살고 있을까요?",
                     24,
                     Paper,
                     700);
             }
-            Command(r, 66, 566, L"ENTER", L"새 여정 준비", true, 370);
+            Command(r, 66, 566, L"ENTER", !death && g.chapter.stage == LetterChapter::Stage::Complete ? L"두 답장 조사하기" : L"새 여정 준비", true, 370);
             Text(r, 66, 662, L"F5 저장 · 본편에서 TAB으로 기록 열기", 18, Secondary);
             break;
         }

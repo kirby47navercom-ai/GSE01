@@ -85,10 +85,42 @@ bool Game::ChapterAllows(Vec p) const
     return !chapter.enabled || ContainsCell(cell.first, cell.second);
 }
 
+int Game::ReplyVillage() const { return 1; }
+
+bool Game::ReadReplyWitness(const Resident& npc)
+{
+    if (chapter.stage != Stage::Replies) return false;
+    const int town = VillageAt(player.pos);
+    if ((town != 1 && town != 2) || npc.villageId != town) return false;
+    if (town != ReplyVillage())
+    {
+        chapter.forwarded = true;
+        Notice(npc.name + L" · 어제 떠난 사람이야. 옛 소인을 찍은 건 나야. 새 주소는 " + Villages()[ReplyVillage()].name + L"에서 물어봐.");
+        return true;
+    }
+    std::array<bool, HomesPerVillage> occupied{};
+    for (const auto& r : residents)
+    {
+        if (r.villageId == town) occupied[r.homeSlot] = true;
+        if (r.destination == town && r.migrationSlot >= 0) occupied[r.migrationSlot] = true;
+    }
+    const auto vacant = std::find(occupied.begin(), occupied.end(), false);
+    if (vacant == occupied.end()) return false;
+    chapter.address = static_cast<int>(vacant - occupied.begin());
+    chapter.stage = Stage::Address;
+    Notice(npc.name + L" · 장례 뒤에도 답장이 왔어. " + std::to_wstring(chapter.address+1) + L"번 빈집 우편함에 사망 장부 사본이 있어.");
+    return true;
+}
+
 Game::Destinations Game::ChapterDestinations() const
 {
     switch (chapter.stage)
     {
+    case Stage::Replies:
+        if (chapter.forwarded) return {VillageCenter(ReplyVillage()), {}};
+        return {VillageCenter(1), VillageCenter(2)};
+    case Stage::Address: return {HomeDoor(ReplyVillage(), chapter.address, seed), {}};
+    case Stage::Twins: return {BossSpawn, {}};
     case Stage::Letter:
         return {Sender, {}};
     case Stage::Route:
@@ -104,6 +136,11 @@ std::wstring Game::ChapterObjective() const
 {
     switch (chapter.stage)
     {
+    case Stage::Replies: return chapter.forwarded ? std::wstring(Villages()[ReplyVillage()].name) + L" 주민에게 I로 묻기" : L"유리새벽 또는 월영 정원 주민에게 I";
+    case Stage::Address: return std::wstring(Villages()[ReplyVillage()].name) + L" " + std::to_wstring(chapter.address+1) + L"번 빈집 우편함 조사";
+    case Stage::Twins: return L"사망 장부가 가리킨 동쪽 대로 조사";
+    case Stage::Report: return L"안개 서고에 두 수신인의 기록 전달";
+    case Stage::Closed: return L"두 수신인의 이름 복원";
     case Stage::Letter:
         return L"오르페에게 편지 받기";
     case Stage::Route:
@@ -123,6 +160,8 @@ std::wstring Game::ChapterPrompt() const
     {
         return Length(player.pos - p) < 95 && ClearPath(player.pos, p, 4);
     };
+    if (chapter.stage == Stage::Address && near(ChapterDestinations().primary)) return L"E  빈집의 사망 장부 읽기";
+    if (chapter.stage == Stage::Report && near(Archive)) return L"E  두 이름을 장부에 복원";
     if (chapter.stage == Stage::Letter && near(Sender))
     {
         return L"E  오르페의 편지 읽기";
@@ -160,6 +199,16 @@ bool Game::ChapterInteract()
     }
     switch (chapter.stage)
     {
+    case Stage::Address:
+        chapter.stage = Stage::Report;
+        Notice(L"장부의 이름은 둘. 동쪽 대로에서 숨진 배달원과 그 이름으로 편지를 전한 쌍둥이 동생이에요.");
+        break;
+    case Stage::Report:
+        chapter.stage = Stage::Closed;
+        panel = Panel::LevelComplete;
+        PublishVillageNews(ReplyVillage(), L"두 사람의 배달 기록이 각자의 이름으로 복원됐어요.");
+        Notice(L"서고가 죽은 형의 사망 기록과 살아 있는 동생의 새 주소를 나누어 적었어요.");
+        break;
     case Stage::Letter:
         panel = Panel::Letter;
         break;

@@ -9,7 +9,7 @@ namespace LetterChapter
         Route,
         Road,
         Delivery,
-        Complete
+        Complete, Replies, Address, Twins, Report, Closed
     };
     enum class Route
     {
@@ -43,6 +43,8 @@ namespace LetterChapter
         bool hiddenMail = false; // Archive/appearance unlock, never a stat bonus.
         int heardSignals = 0;
         float recovery = 0;
+        int address = -1;
+        bool forwarded = false;
     };
 
     inline constexpr Vec Sender{135, 420}, Shop{550, 340}, Night{350, -220};
