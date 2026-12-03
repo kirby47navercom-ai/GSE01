@@ -258,6 +258,16 @@ void GameScene::Sync()
             warning.layer = RenderLayer::GroundEffects;
             warning.position = game.boss.aim - game.boss.pos;
             warning.radius = BossWaveRadius;
+            if (game.chapter.stage == LetterChapter::Stage::Twins)
+            {
+                warning.radius = LetterChapter::TwinRadius;
+                warning.position.x -= LetterChapter::TwinOffset;
+                auto& twin = Keep<TelegraphActor>(boss, "twin-warning");
+                twin.layer = warning.layer;
+                twin.position = warning.position + Vec{2 * LetterChapter::TwinOffset, 0};
+                twin.radius = warning.radius;
+                twin.progress = std::clamp(1.f - game.boss.windup / 1.1f, 0.f, 1.f);
+            }
             warning.progress = std::clamp(1.f - game.boss.windup / 1.1f, 0.f, 1.f);
         }
     }

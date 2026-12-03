@@ -29,7 +29,7 @@ namespace LetterChapter
         Beast,
         Raider,
         Sentinel,
-        Abandoned
+        Abandoned, Gemini
     };
 
     struct Run
@@ -50,6 +50,7 @@ namespace LetterChapter
     inline constexpr Vec Sender{135, 420}, Shop{550, 340}, Night{350, -220};
     inline constexpr Vec Postbox{350, -8540}, Sentinel{350, -12420}, Archive{350, -13660};
     inline constexpr Vec Relays[] = {{350, -1920}, {350, -5120}, {350, -8320}};
+    inline constexpr float TwinOffset = 80.f, TwinRadius = 56.f;
     inline constexpr int PatrolRow = -6, SupplyRow = -11;
     inline constexpr Vec SupplyCache{180, SupplyRow * 640.f + 550};
     inline constexpr int ArchiveLimit = 4096;

@@ -260,7 +260,7 @@ bool Game::Load(const std::filesystem::path& file)
                 >> next.magnetTime >> next.boss.hp)
             || next.farmKills < 0 || next.farmKills > 1000000 || next.learnedDrops > 15
             || !std::isfinite(next.magnetTime) || next.magnetTime < 0 || next.magnetTime > 12 || next.boss.hp < 0
-            || next.boss.hp > BossMaxHp || (next.levelOneComplete && next.bossAwake)
+            || next.boss.hp > BossMaxHp || (next.levelOneComplete && next.bossAwake && version != 11)
             || (next.bossAwake != (next.boss.hp > 0)) || !ReadLife(in, next.player) || next.player.hp <= 0
             || (version >= 5 && next.Blocked(next.player.pos)))
         {
@@ -473,7 +473,7 @@ bool Game::Load(const std::filesystem::path& file)
             if (!(in >> magic >> stage >> route >> rune >> next.chapter.runeReady >> next.chapter.hiddenMail
                     >> next.chapter.postboxClue >> next.chapter.heardSignals >> showDeath)
                 || magic != "LETTER_RUN" || stage < 0 || stage > (version == 11 ? static_cast<int>(Stage::Closed) : 4) || route < 0 || route > 2 || rune != route
-                || ((stage < 2) != (route == 0)) || (next.chapter.runeReady && !rune) || (next.bossAwake && stage != 2)
+                || ((stage < 2) != (route == 0)) || (next.chapter.runeReady && !rune) || (next.bossAwake && stage != 2 && stage != static_cast<int>(Stage::Twins))
                 || (next.levelOneComplete != (stage >= 4)) || next.chapter.heardSignals < 0
                 || next.chapter.heardSignals > 3 || (stage < 2 && next.chapter.heardSignals != 0)
                 || (next.chapter.hiddenMail && !next.chapter.postboxClue)
@@ -485,7 +485,7 @@ bool Game::Load(const std::filesystem::path& file)
             next.chapter.stage = static_cast<Stage>(stage);
             next.chapter.route = static_cast<Route>(route);
             next.chapter.rune = static_cast<Rune>(rune);
-            next.boss.pos = Sentinel;
+            next.boss.pos = next.chapter.stage == Stage::Twins ? BossSpawn : Sentinel;
             if (!next.ChapterAllows(next.player.pos))
             {
                 return false;
@@ -500,7 +500,7 @@ bool Game::Load(const std::filesystem::path& file)
             for (auto& echo : next.echoes)
             {
                 int cause = 0;
-                if (!(in >> cause >> rune >> route) || cause < 0 || cause > 4 || route < 0 || route > 2 || rune != route
+                if (!(in >> cause >> rune >> route) || cause < 0 || cause > (version == 11 ? static_cast<int>(Cause::Gemini) : 4) || route < 0 || route > 2 || rune != route
                     || !next.ChapterAllows(echo.memory.pos) || echo.memory.hp != 0)
                 {
                     return false;

@@ -187,7 +187,13 @@ void DroneActor::Draw(SceneContext& c) const
 
 void BossActor::Draw(SceneContext& c) const
 {
-    EnemyBody(c, WorldPosition(), state, WorldPresentation::BossHeight, motion);
+    if (c.game.chapter.stage == LetterChapter::Stage::Twins)
+    {
+        for (float side : {-1.f, 1.f})
+            EnemyBody(c, WorldPosition() + Vec{side * 17, 0}, state, WorldPresentation::MonsterHeight, motion);
+        ScenePainter(c).GroundLine(WorldPosition() - Vec{17,0}, WorldPosition() + Vec{17,0}, 3, Violet, 34);
+    }
+    else EnemyBody(c, WorldPosition(), state, WorldPresentation::BossHeight, motion);
     if (state.shieldFlash > 0)
     {
         const Vec p = WorldPosition();

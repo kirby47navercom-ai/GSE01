@@ -335,7 +335,7 @@ public:
     std::vector<Projectile> projectiles;
     Enemy boss;
     bool bossAwake = false;
-    bool BossInRange() const { return bossAwake && !levelOneComplete && Length(boss.pos - player.pos) <= 1000; }
+    bool BossInRange() const { return bossAwake && Length(boss.pos - player.pos) <= 1000; }
     bool autoFire = true, levelOneComplete = false;
     unsigned learnedDrops = 0;
     int farmKills = 0;

@@ -327,7 +327,7 @@ void WorldLabelsActor::Draw(SceneContext& context) const
     }
     if (g.bossAwake && g.boss.hp > 0)
     {
-        label(g.boss.pos, WorldPresentation::BossHeight + 25, g.chapter.enabled ? L"우편 문지기" : L"꿈의 문지기",
+        label(g.boss.pos, WorldPresentation::BossHeight + 25, g.chapter.stage == LetterChapter::Stage::Twins ? L"쌍둥이자리" : g.chapter.enabled ? L"우편 문지기" : L"꿈의 문지기",
             g.boss.shieldFlash > 0 ? L"방어 · 피해 차단" : L"보스");
     }
 }
@@ -580,7 +580,7 @@ void HUDActor::Draw(SceneContext& context) const
         Text(r,
             600,
             41,
-            g.chapter.enabled ? (g.chapter.recovery > 0 ? L"우편 문지기 · 반격 기회" : L"우편 문지기 · 방어 중")
+            g.chapter.stage == LetterChapter::Stage::Twins ? (g.chapter.recovery > 0 ? L"쌍둥이자리 · 반격 기회" : L"쌍둥이자리 · 두 소인") : g.chapter.enabled ? (g.chapter.recovery > 0 ? L"우편 문지기 · 반격 기회" : L"우편 문지기 · 방어 중")
                               : L"꿈의 문지기",
             22,
             Paper,

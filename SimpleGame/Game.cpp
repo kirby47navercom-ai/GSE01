@@ -240,6 +240,12 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
         if (&e == &boss)
         {
             bossAwake = false;
+            if (chapter.stage == LetterChapter::Stage::Twins)
+            {
+                chapter.stage = LetterChapter::Stage::Report;
+                Notice(L"겹친 소인이 갈라졌어요. 형의 사망 기록과 동생의 서명을 서고에 전하세요.");
+                return;
+            }
             if (chapter.enabled)
             {
                 chapter.stage = LetterChapter::Stage::Delivery;

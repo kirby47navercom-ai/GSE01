@@ -159,7 +159,7 @@ const Enemy* Game::AimTarget()
             consider(enemy);
         }
     }
-    if (bossAwake && !levelOneComplete)
+    if (bossAwake)
     {
         consider(boss);
     }
@@ -367,14 +367,19 @@ void Game::UpdateBoss(float dt)
             {
                 chapter.recovery = boss.cooldown;
             }
-            if (Length(player.pos - boss.aim) < BossWaveRadius && invulnerable <= 0)
+            const bool twins = chapter.stage == LetterChapter::Stage::Twins;
+            const Vec delta = player.pos - boss.aim;
+            const Vec offset{LetterChapter::TwinOffset, 0};
+            const bool struck = twins ? (Length(delta - offset) < LetterChapter::TwinRadius ||
+                Length(delta + offset) < LetterChapter::TwinRadius) : Length(delta) < BossWaveRadius;
+            if (struck && invulnerable <= 0)
             {
                 player.hp = (std::max)(0, player.hp - 32);
                 invulnerable = .7f;
                 player.mood = Mood::Fear;
                 if (player.hp == 0)
                 {
-                    Die(LetterChapter::Cause::Sentinel);
+                    Die(twins ? LetterChapter::Cause::Gemini : LetterChapter::Cause::Sentinel);
                 }
             }
         }

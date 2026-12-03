@@ -41,6 +41,7 @@ namespace LetterChapter
             return L"주민의 습격";
         case Cause::Sentinel:
             return L"우편 문지기의 붉은 파동";
+        case Cause::Gemini: return L"쌍둥이자리의 두 소인";
         case Cause::Abandoned:
             return L"스스로 여정을 접음";
         default:
@@ -138,7 +139,7 @@ std::wstring Game::ChapterObjective() const
     {
     case Stage::Replies: return chapter.forwarded ? std::wstring(Villages()[ReplyVillage()].name) + L" 주민에게 I로 묻기" : L"유리새벽 또는 월영 정원 주민에게 I";
     case Stage::Address: return std::wstring(Villages()[ReplyVillage()].name) + L" " + std::to_wstring(chapter.address+1) + L"번 빈집 우편함 조사";
-    case Stage::Twins: return L"사망 장부가 가리킨 동쪽 대로 조사";
+    case Stage::Twins: return bossAwake ? L"두 소인 사이에서 반격" : L"사망 장부의 동쪽 대로 조사";
     case Stage::Report: return L"안개 서고에 두 수신인의 기록 전달";
     case Stage::Closed: return L"두 수신인의 이름 복원";
     case Stage::Letter:
@@ -200,8 +201,8 @@ bool Game::ChapterInteract()
     switch (chapter.stage)
     {
     case Stage::Address:
-        chapter.stage = Stage::Report;
-        Notice(L"장부의 이름은 둘. 동쪽 대로에서 숨진 배달원과 그 이름으로 편지를 전한 쌍둥이 동생이에요.");
+        chapter.stage = Stage::Twins;
+        Notice(L"사망 장부: 동쪽 대로, 구역 (4,0). 두 소인 사이의 종이만 타지 않았다. 그 자리에 두 번째 서명이 남았다.");
         break;
     case Stage::Report:
         chapter.stage = Stage::Closed;
@@ -295,6 +296,19 @@ bool Game::ChooseChapter(int choice)
 void Game::UpdateChapter(float dt)
 {
     chapter.recovery = (std::max)(0.f, chapter.recovery - dt);
+    if (chapter.stage == Stage::Twins)
+    {
+        if (!bossAwake && Length(player.pos - BossSpawn) <= 600)
+        {
+            boss = Enemy{};
+            boss.pos = BossSpawn;
+            boss.hp = BossMaxHp;
+            boss.cooldown = 1;
+            bossAwake = true;
+            Notice(L"쌍둥이자리 · 두 소인이 동시에 떨어져요. 두 원 사이에 서면 잉크가 닿지 않아요.");
+        }
+        return;
+    }
     if (chapter.stage != Stage::Road)
     {
         return;
