@@ -301,11 +301,11 @@ void GameScene::Sync()
 
 void GameScene::Update(float dt)
 {
-    const bool paused = context.game.panel != Panel::None;
+    const bool paused = context.game.panel != Panel::None || context.game.showSociety;
     context.game.Update(dt);
     if (!paused || needsSync)
         Sync();
-    if (!paused && context.game.panel == Panel::None)
+    if (!paused && context.game.panel == Panel::None && !context.game.showSociety)
     {
         graph.Update(dt);
     }
