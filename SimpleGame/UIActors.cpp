@@ -1077,14 +1077,7 @@ void SocietyHUDActor::Draw(SceneContext& context) const
             }
         }
     }
-    std::vector<const Resident*> population;
-    for (const auto& npc : g.residents)
-    {
-        if (npc.villageId == village)
-        {
-            population.push_back(&npc);
-        }
-    }
+    const auto& population = g.villageRoster[village];
     constexpr int pageSize = 12;
     const int pages = (std::max)(1, (static_cast<int>(population.size()) + pageSize - 1) / pageSize);
     const int page = (std::min)(g.societyPage, pages - 1);
@@ -1094,7 +1087,7 @@ void SocietyHUDActor::Draw(SceneContext& context) const
                         + L" · 이름 옆 숫자는 자택 주소", compact ? 22 : 16, Secondary, 580);
     for (int i = 0; i < pageSize && page * pageSize + i < static_cast<int>(population.size()); ++i)
     {
-        const auto& npc = *population[page * pageSize + i];
+        const auto& npc = g.residents[population[page * pageSize + i]];
         const float y = 238 + i * 29.f;
         r->Rect(64, y - 2, 1152, 29, i % 2 == 0 ? Surface : Alpha(Background, .82f));
         const Color ink = npc.body.hp > 0 ? Paper : Secondary;
@@ -1102,9 +1095,9 @@ void SocietyHUDActor::Draw(SceneContext& context) const
             IntentName(npc.intent),
             std::to_wstring(npc.body.hp) + L" / " + std::to_wstring(npc.maxHp),
             std::to_wstring(npc.wealth),
-            std::to_wstring(npc.goods),
-            std::to_wstring(npc.insight),
-            std::to_wstring(static_cast<int>(npc.raidWeight * 100)) + L"%"};
+            compact ? L"" : std::to_wstring(npc.goods),
+            compact ? L"" : std::to_wstring(npc.insight),
+            compact ? L"" : std::to_wstring(static_cast<int>(npc.raidWeight * 100)) + L"%"};
         for (int c = 0; c < columnCount; ++c)
         {
             Text(r, compact ? compactColumns[c] : columns[c], y, values[c], compact ? 24 : 18, ink, compact ? compactWidths[c] : widths[c]);

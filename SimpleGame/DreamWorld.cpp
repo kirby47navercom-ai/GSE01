@@ -75,6 +75,13 @@ bool Game::InTown(Vec pos) const
     return VillageAt(pos) >= 0;
 }
 
+void Game::RebuildVillageRoster()
+{
+    for (auto& roster : villageRoster) roster.clear();
+    for (int i = 0; i < static_cast<int>(residents.size()); ++i)
+        villageRoster[residents[i].villageId].push_back(i);
+}
+
 void Game::RebuildResidentCells()
 {
     for (auto it = residentCells.begin(); it != residentCells.end();)
@@ -134,6 +141,7 @@ void Game::InitResidents()
         npc.visitTimer = 120.f + i % 180;
         residents.push_back(npc);
     }
+    RebuildVillageRoster();
     RebuildResidentCells();
 }
 
@@ -309,6 +317,7 @@ void Game::UpdateResidents(float dt)
                 {
                     const int origin = npc.villageId;
                     npc.villageId = npc.destination;
+                    RebuildVillageRoster();
                     npc.homeSlot = npc.migrationSlot;
                     npc.home = destination;
                     npc.destination = npc.migrationSlot = -1;

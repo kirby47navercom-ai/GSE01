@@ -278,6 +278,8 @@ public:
     float MoveSpeed() const;
     void AddExperience(int amount);
     void RefreshStats();
+    void RebuildVillageRoster();
+    std::array<std::vector<int>, VillageCount> villageRoster;
     void RebuildResidentCells();
     void InitResidents();
     void UpdateResidents(float dt);
