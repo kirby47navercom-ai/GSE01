@@ -303,8 +303,9 @@ void Game::UpdateDrops(float dt)
             case DropKind::Heal:
                 if (player.hp < player.maxHp)
                 {
-                    player.hp = (std::min)(player.maxHp, player.hp + drop.amount);
-                    Notice(L"회복 팩 / 체력 +30 (최대 체력 이내)");
+                    const int restored = (std::min)(player.maxHp - player.hp, drop.amount);
+                    player.hp += restored;
+                    Notice(L"회복 팩 / 체력 +" + std::to_wstring(restored));
                 }
                 else
                 {
