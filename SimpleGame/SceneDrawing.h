@@ -16,6 +16,8 @@ struct SceneContext
     Sprite fountainSprite, cacheSprite;
     bool useCharacterArt = true;
     bool showPostSettings = false;
+    Vec renderPlayer{}, renderCamera{};
+    float interpolation = 1.f;
     bool showDebugStats = false;
     // Refreshed from completed display frames, independent of simulation pause.
     std::vector<std::wstring> debugLines{L"Collecting frame statistics..."};

@@ -143,7 +143,7 @@ namespace
         static unsigned frames = 0;
         const double interval = std::chrono::duration<double>(start - previous).count();
         previous = start;
-        scene->Draw();
+        scene->Draw(static_cast<float>(accumulator * 60));
         const auto swapStart = std::chrono::steady_clock::now();
         glfwSwapBuffers(window);
         const auto drawEnd = std::chrono::steady_clock::now();

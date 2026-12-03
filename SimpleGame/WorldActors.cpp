@@ -96,7 +96,7 @@ void BuildingActor::Draw(SceneContext& c) const
     const float w = shape.w, d = shape.d;
     const float h = homeSlot >= 0 ? std::max(shape.height, WorldPresentation::HeroHeight * 2.2f)
                                  : std::max(shape.height * 1.35f, WorldPresentation::HeroHeight * 5.5f);
-    const Vec camera = c.game.camera, player = c.game.player.pos;
+    const Vec camera = c.renderCamera, player = c.renderPlayer;
     const bool occludes = World3D::SegmentHitsBox(
         {player.x, 40, player.y}, {camera.x + 220, 720, camera.y + 900}, {p.x, h * .5f, p.y}, {w, h, d});
     const int village = VillageAt(p);
@@ -203,7 +203,7 @@ void BossActor::Draw(SceneContext& c) const
 
 void PlayerActor::Draw(SceneContext& c) const
 {
-    ScenePainter(c).Person(WorldPosition(),
+    ScenePainter(c).Person(c.renderPlayer,
         {.22f, .28f, .40f, 1},
         motion.Phase(c.game.clock),
         motion.attackTime > 0 ? motion.facing : c.game.player.facing,
@@ -214,12 +214,12 @@ void PlayerActor::Draw(SceneContext& c) const
     if (c.game.dash > 0)
     {
         ScenePainter(c).GroundLine(
-            WorldPosition() - c.game.dashDirection * 60, WorldPosition(), 4, Alpha(Cyan, .25f), 12);
+            c.renderPlayer - c.game.dashDirection * 60, c.renderPlayer, 4, Alpha(Cyan, .25f), 12);
     }
     if (c.game.attack > 0)
     {
         ScenePainter(c).GroundLine(
-            WorldPosition(), WorldPosition() + c.game.shotDirection * 28, 3, Emissive(Cyan, .25f), 28);
+            c.renderPlayer, c.renderPlayer + c.game.shotDirection * 28, 3, Emissive(Cyan, .25f), 28);
     }
 }
 
@@ -300,7 +300,7 @@ void DropActor::Draw(SceneContext& c) const
 
 void ProjectileActor::Draw(SceneContext& c) const
 {
-    const Vec p = WorldPosition();
+    const Vec p = WorldPosition() - direction * (lastTravel * (1.f - c.interpolation));
     const Vec tail = p - direction * 16;
     c.renderer->Beam3D({tail.x,28,tail.y}, {p.x,28,p.y}, 1.3f, {.91f,.64f,.25f,.8f,.65f});
     Shape(c, Primitive::Sphere, p, 28, {2.3f,2.3f,2.3f}, {1,.85f,.54f,1,.85f});

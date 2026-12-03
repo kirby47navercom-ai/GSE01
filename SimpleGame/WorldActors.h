@@ -116,6 +116,7 @@ class ProjectileActor : public Actor
 public:
     using Actor::Actor;
     Vec direction;
+    float lastTravel = 0;
     void Draw(SceneContext& context) const override;
 };
 

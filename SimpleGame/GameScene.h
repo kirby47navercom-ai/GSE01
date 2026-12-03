@@ -10,8 +10,8 @@ public:
     explicit GameScene(SceneContext& context);
     void Update(float dt);
     void Sync();
-    void InputChanged() { needsSync = true; }
-    void Draw();
+    void InputChanged() { needsSync = true; hasMotion = false; }
+    void Draw(float alpha = 1.f);
     SceneGraph& Graph();
 
 private:
@@ -34,5 +34,7 @@ private:
     Actor* world;
     Actor* ui;
     uint64_t syncGeneration = 0;
+    Vec previousPlayer{}, previousCamera{};
+    bool hasMotion = false;
     bool needsSync = false;
 };

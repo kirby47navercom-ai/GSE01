@@ -276,6 +276,7 @@ void GameScene::Sync()
         auto& actor = Keep<ProjectileActor>(*world, RuntimeName("projectile:", projectile.actorId));
         actor.position = projectile.pos;
         actor.direction = projectile.direction;
+        actor.lastTravel = projectile.lastTravel;
     }
     if (game.dream && !game.secretFound)
     {
@@ -302,7 +303,11 @@ void GameScene::Sync()
 void GameScene::Update(float dt)
 {
     const bool paused = context.game.panel != Panel::None || context.game.showSociety;
+    previousPlayer = context.game.player.pos;
+    previousCamera = context.game.camera;
+    const int life = context.game.player.id;
     context.game.Update(dt);
+    hasMotion = !paused && context.game.panel == Panel::None && life == context.game.player.id;
     if (!paused || needsSync)
         Sync();
     if (!paused && context.game.panel == Panel::None && !context.game.showSociety)
@@ -311,7 +316,7 @@ void GameScene::Update(float dt)
     }
 }
 
-void GameScene::Draw()
+void GameScene::Draw(float alpha)
 {
     if (!context.renderer)
     {
@@ -320,6 +325,10 @@ void GameScene::Draw()
     // Input (load, death, panels) can change the model between fixed updates.
     if (needsSync)
         Sync();
+    alpha = hasMotion ? std::clamp(alpha, 0.f, 1.f) : 1.f;
+    context.interpolation = alpha;
+    context.renderPlayer = context.game.player.pos + (previousPlayer - context.game.player.pos) * (1.f - alpha);
+    context.renderCamera = context.game.camera + (previousCamera - context.game.camera) * (1.f - alpha);
     const auto panel = context.game.panel;
     const bool worldVisible = (panel == Panel::None && !context.game.showSociety)
                               || panel == Panel::Citizen || panel == Panel::Echo;
@@ -329,7 +338,7 @@ void GameScene::Draw()
     if (worldVisible)
     {
         context.renderer->BeginWorld3D(
-            context.game.camera.x, context.game.camera.y, context.game.clock, context.game.dream);
+            context.renderCamera.x, context.renderCamera.y, context.game.clock, context.game.dream);
         graph.Draw(context, false);
         context.renderer->EndWorld3D();
     }

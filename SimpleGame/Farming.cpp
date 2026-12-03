@@ -227,6 +227,7 @@ void Game::UpdateProjectiles(float dt)
             if (pkMode || npc.hostility > 0 || (npc.intent == Intent::Raid && !InTown(npc.body.pos)))
                 consider(npc.body);
         });
+        projectile.lastTravel = travel;
         projectile.pos = next;
         projectile.remaining -= travel;
         if (first <= 1)

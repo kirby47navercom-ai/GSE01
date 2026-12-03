@@ -217,6 +217,7 @@ struct Projectile
     float remaining = ShotRange;
     int damage = 24;
     uint64_t actorId = 0;
+    float lastTravel = 0;
 };
 
 struct Chunk
