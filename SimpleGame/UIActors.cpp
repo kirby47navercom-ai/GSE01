@@ -772,6 +772,15 @@ void PanelActor::Draw(SceneContext& context) const
         Text(r, 66, 660, L"1 / ENTER  선택 확정   ·   ESC  돌아가기", 18, Secondary);
         break;
     }
+    case Panel::Ledger:
+        Sheet(r, context.archive, L"수신인 정정 장부", L"기록을 대조하고 두 이름을 연결하세요.");
+        Text(r, 70, 230, g.ReplyPostmarks(), 24, Accent, 1080);
+        Text(r, 70, 290, L"빈집 사망 기록 · 형, 02:55.    회수한 우편 · 03:10, 두 번째 필체.", 22, Paper, 1100);
+        Command(r, 70, 370, L"1", L"사망 기록은 형 · 마지막 발신은 동생", true, 900);
+        Command(r, 70, 448, L"2", L"사망 기록은 동생 · 마지막 발신은 형", false, 900);
+        if (g.message.find(L"기각:") == 0) Text(r, 70, 550, g.message, 22, Danger, 1110);
+        Text(r, 70, 660, L"ESC  장부를 덮고 다시 조사", 18, Secondary);
+        break;
     case Panel::Trade:
         Sheet(r, context.console, L"등가교환", L"이번 삶에 적용되는 계약");
         Card(r, 64, 222, 548, 318);

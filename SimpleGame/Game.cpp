@@ -1000,6 +1000,11 @@ void Game::Press(unsigned char input)
         ClearInput();
         return;
     }
+    if (panel == Panel::Ledger)
+    {
+        if (key == '1' || key == '2') ChooseChapter(key - '0');
+        return;
+    }
     if (panel == Panel::Letter || panel == Panel::LetterShop || panel == Panel::LetterSignal)
     {
         if (key == '1' || key == 13)

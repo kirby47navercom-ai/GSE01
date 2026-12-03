@@ -71,7 +71,7 @@ enum class Panel
     LevelComplete,
     Letter,
     LetterShop,
-    LetterSignal
+    LetterSignal, Ledger
 };
 const wchar_t* MoodName(Mood mood);
 const wchar_t* RoleName(Role role);

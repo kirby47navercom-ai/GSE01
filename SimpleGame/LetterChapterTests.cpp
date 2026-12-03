@@ -388,7 +388,11 @@ int RunLetterChapterTests()
         require(g.chapter.stage == Stage::Report, "defeating Gemini recovers the second signature");
         g.player.pos = Archive;
         g.Nearby();
-        require(g.ChapterInteract() && g.chapter.stage == Stage::Closed, "report both names");
+        require(g.ChapterInteract() && g.panel == Panel::Ledger, "open registry before resolving case");
+        g.Press('2'); g.Release('2');
+        require(g.chapter.stage == Stage::Report && g.panel == Panel::Ledger, "contradiction allows another deduction");
+        g.Press('1'); g.Release('1');
+        require(g.chapter.stage == Stage::Closed, "correctly link both names");
         g.Press(13);
         require(g.panel == Panel::Briefing && g.chapter.hiddenMail && g.chapter.rune == Rune::None, "fresh run after case closes");
         unsigned villagesSeen = 0;

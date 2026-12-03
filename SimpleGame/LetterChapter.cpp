@@ -210,14 +210,14 @@ bool Game::ChapterInteract()
     {
     case Stage::Address:
         chapter.stage = Stage::Twins;
-        Notice(L"사망 장부: 동쪽 대로, 구역 (4,0). 두 소인 사이의 종이만 타지 않았다. 그 자리에 두 번째 서명이 남았다.");
+        Notice(L"사망 장부: 형, 02:55. 동쪽 대로, 구역 (4,0). 두 소인 사이의 종이만 타지 않았다. 그 자리에 두 번째 서명이 남았다.");
         break;
     case Stage::Report:
-        chapter.stage = Stage::Closed;
-        panel = Panel::LevelComplete;
-        PublishVillageNews(ReplyVillage(), L"두 사람의 배달 기록이 각자의 이름으로 복원됐어요.");
-        Notice(L"서고가 죽은 형의 사망 기록과 살아 있는 동생의 새 주소를 나누어 적었어요.");
+        panel = Panel::Ledger;
         break;
+    case Stage::Closed:
+        return false;
+
     case Stage::Letter:
         panel = Panel::Letter;
         break;
@@ -248,6 +248,21 @@ bool Game::ChapterInteract()
 
 bool Game::ChooseChapter(int choice)
 {
+    if (chapter.enabled && panel == Panel::Ledger && chapter.stage == Stage::Report)
+    {
+        if (choice == 2)
+        {
+            Notice(L"기각: 형의 사망은 02:55예요. 형이 03:10 봉투에 서명할 수 없어요.");
+            return true;
+        }
+        if (choice != 1) return false;
+        chapter.stage = Stage::Closed;
+        panel = Panel::LevelComplete;
+        PublishVillageNews(ReplyVillage(), L"두 사람의 배달 기록이 각자의 이름으로 복원됐어요.");
+        Notice(L"서고가 죽은 형의 사망 기록과 살아 있는 동생의 새 주소를 나누어 적었어요.");
+        ClearInput();
+        return true;
+    }
     if (!chapter.enabled || choice != 1)
     {
         return false;
