@@ -540,6 +540,12 @@ void Game::DreamAction(unsigned char key)
     {
         if (const auto* npc = NearestResident(130))
         {
+            const auto describeNews = [&](const VillageNews& news)
+            {
+                const int age = static_cast<int>((societyTime - news.time) / 60.f);
+                return std::wstring(Villages()[news.source].name) + L" 발신 · "
+                    + (age > 0 ? std::to_wstring(age) + L"분 전" : std::wstring(L"방금")) + L" / " + news.text;
+            };
             if (chapter.enabled)
             {
                 if (chapter.stage == LetterChapter::Stage::Road && !chapter.postboxClue
@@ -560,18 +566,22 @@ void Game::DreamAction(unsigned char key)
                     L"시장에 도착한 최신 소식이야.",
                     L"기록에 남겨둘 만한 이야기야."};
                 Notice(npc->name + L" · " + voices[static_cast<int>(npc->job)]
-                       + (news->serial ? L" " + news->text : L" 아직 받은 편지는 없어."));
+                       + (news->serial ? L" " + describeNews(*news) : L" 아직 받은 편지는 없어."));
                 return;
             }
             const wchar_t* words[] = {L"꿈짐승을 사냥해 몸을 단련하지. 전리품은 마을 상인이 사 줘.",
                 L"이 꿈에도 배고픔은 남아. 밖에선 네 파편을 지키는 게 좋을걸.",
                 L"행복도 재고가 있어. B로 회복을 사고 V로 꿈결을 팔아 봐.",
                 L"동쪽과 서쪽, 남쪽의 기억을 읽어 봐. 안온함보다 선택이 필요할지도 몰라."};
+            const VillageNews* rumorSource = nullptr;
+            for (const auto& item : npc->news)
+                if (item.serial && item.text == npc->rumor && (!rumorSource || item.serial > rumorSource->serial))
+                    rumorSource = &item;
             Notice(npc->name + L" · " + JobName(npc->job) + L": "
                    + (dreamEnding == 2 ? L"떠날 권리를 얻었어. 머무는 것도 이제 내 선택이지."
                                        : words[static_cast<int>(npc->job)])
                    + L" / 집: " + Villages()[npc->villageId].name + L" " + std::to_wstring(npc->homeSlot + 1)
-                   + L"번" + (npc->rumor.empty() ? L"" : L" / " + npc->rumor));
+                   + L"번" + (npc->rumor.empty() ? L"" : L" / " + (rumorSource ? describeNews(*rumorSource) : npc->rumor)));
         }
         else
         {
