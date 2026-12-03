@@ -220,15 +220,21 @@ int RunLetterChapterTests()
             require(background.Save(save) && loaded.Load(save) && loaded.chapter.enabled && loaded.chapter.postboxClue
                         && CellAt(loaded.player.pos) == CellAt(VillageCenter(1)),
                 "chapter restores exploration and local rumor in another village");
+            background.projectiles.push_back({background.player.pos, {1,0}, 12.f, 24});
+            background.attackCooldown = .25f;
+            require(background.Save(save) && loaded.Load(save) && loaded.projectiles.size() == 1 &&
+                loaded.projectiles[0].remaining == 12.f && loaded.attackCooldown == .25f, "in-flight shot round trip");
+            background.projectiles.clear();
+            require(background.Save(save), "fixture for legacy slots");
             std::ifstream current(save);
             std::string legacy6, legacy7, line;
             while (std::getline(current, line))
             {
-                if (line.rfind("BRIEFING ", 0) != 0)
+                if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0)
                 {
-                    legacy7 += (line == "PROJECT13_SAVE 8" ? "PROJECT13_SAVE 7" : line) + "\n";
+                    legacy7 += (line == "PROJECT13_SAVE 9" ? "PROJECT13_SAVE 7" : line) + "\n";
                     if (line.rfind("SENTINEL ", 0) != 0)
-                        legacy6 += (line == "PROJECT13_SAVE 8" ? "PROJECT13_SAVE 6" : line) + "\n";
+                        legacy6 += (line == "PROJECT13_SAVE 9" ? "PROJECT13_SAVE 6" : line) + "\n";
                 }
             }
             current.close();

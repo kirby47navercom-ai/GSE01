@@ -126,7 +126,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE " << (chapter.enabled ? 8 : 5) << '\n'
+    out << "PROJECT13_SAVE " << (chapter.enabled ? 9 : 10) << '\n'
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -200,6 +200,11 @@ bool Game::Save(const std::filesystem::path& file) const
             (panel == Panel::Briefing || (panel == Panel::ConfirmLoad && beforeLoad == Panel::Briefing)))
             << '\n';
     }
+    out << "COMBAT " << attack << ' ' << attackCooldown << ' ' << shotDirection.x << ' ' << shotDirection.y
+        << ' ' << projectiles.size() << '\n';
+    for (const auto& shot : projectiles)
+        out << shot.pos.x << ' ' << shot.pos.y << ' ' << shot.direction.x << ' ' << shot.direction.y
+            << ' ' << shot.remaining << ' ' << shot.damage << '\n';
     out << "END\n";
     out.flush();
     if (!out || out.tellp() > std::streamoff(16 * 1024 * 1024))
@@ -228,7 +233,7 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 8))
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 10))
         {
             return false;
         }
@@ -452,7 +457,7 @@ bool Game::Load(const std::filesystem::path& file)
             }
         }
         bool showDeath = false;
-        if (version >= 6)
+        if (version >= 6 && version <= 9)
         {
             using namespace LetterChapter;
             int stage = 0, route = 0, rune = 0;
@@ -498,7 +503,7 @@ bool Game::Load(const std::filesystem::path& file)
         }
         next.invulnerable = 2;
         next.boss.cooldown = 2;
-        if (version >= 7)
+        if (version >= 7 && version <= 9)
         {
             auto& b = next.boss;
             const auto timer = [](float value, float limit) { return std::isfinite(value) && value >= 0 && value <= limit; };
@@ -512,9 +517,26 @@ bool Game::Load(const std::filesystem::path& file)
         }
         // Earlier slots recorded the letter stage only. Resume those runs in the world.
         bool showBriefing = false;
-        if (version >= 8 && (!(in >> magic >> showBriefing) || magic != "BRIEFING"
+        if (version >= 8 && version <= 9 && (!(in >> magic >> showBriefing) || magic != "BRIEFING"
                 || (showBriefing && (showDeath || next.chapter.stage != LetterChapter::Stage::Letter))))
             return false;
+        if (version >= 9)
+        {
+            size_t shots;
+            if (!(in >> magic >> next.attack >> next.attackCooldown >> next.shotDirection.x >> next.shotDirection.y >> shots)
+                || magic != "COMBAT" || shots > 64 || !ValidVec(next.shotDirection) || Length(next.shotDirection) > 1.01f
+                || !std::isfinite(next.attack) || next.attack < 0 || next.attack > .12f
+                || !std::isfinite(next.attackCooldown) || next.attackCooldown < 0 || next.attackCooldown > 2) return false;
+            for (size_t i = 0; i < shots; ++i)
+            {
+                Projectile shot;
+                if (!(in >> shot.pos.x >> shot.pos.y >> shot.direction.x >> shot.direction.y >> shot.remaining >> shot.damage)
+                    || !ValidVec(shot.pos) || !ValidVec(shot.direction) || std::abs(Length(shot.direction)-1.f) > .01f
+                    || !std::isfinite(shot.remaining) || shot.remaining <= 0 || shot.remaining > ShotRange * 1.5f
+                    || shot.damage < 1 || shot.damage > 148) return false;
+                next.projectiles.push_back(shot);
+            }
+        }
         if (!(in >> magic) || magic != "END")
         {
             return false;
