@@ -10,12 +10,12 @@
 
 namespace
 {
-    enum Clip { Exploration, Sentinel, Shot, Dash, Hurt, OpenPanel, Letter, Count };
+    enum Clip { Exploration, Sentinel, Shot, Dash, Hurt, OpenPanel, Letter, Windup, Count };
     ma_engine engine{};
     ma_sound sounds[Count]{};
     bool loaded[Count]{}, ready = false, first = true, audible = false;
     int music = -1, hp = 0;
-    float attack = 0, dash = 0;
+    float attack = 0, dash = 0, windup = 0;
     Panel panel = Panel::None;
     LetterChapter::Stage stage = LetterChapter::Stage::Letter;
 
@@ -57,7 +57,7 @@ bool GameAudio::Open(const std::filesystem::path& directory, bool offline)
             levels[i] = static_cast<int>(value);
     }
     const wchar_t* files[] = {L"exploration.mp3", L"sentinel.mp3", L"shot.wav", L"dash.wav",
-        L"hurt.wav", L"open.wav", L"letter.wav"};
+        L"hurt.wav", L"open.wav", L"letter.wav", L"windup.wav"};
     static_assert(sizeof(files) / sizeof(*files) == Count);
     for (int i = 0; i < Count; ++i)
     {
@@ -100,6 +100,7 @@ void GameAudio::Update(const Game& g, bool focused)
     // A loaded slot can restore HP, timers and chapter stage in one operation.
     if (!first && focused && panel != Panel::ConfirmLoad && panel != Panel::Death)
     {
+        if (g.bossAwake && g.boss.windup > 0 && windup <= 0) Play(Windup);
         if (g.attack > attack) Play(Shot);
         if (g.dash > dash) Play(Dash);
         if (g.player.hp < hp) Play(Hurt);
@@ -111,6 +112,7 @@ void GameAudio::Update(const Game& g, bool focused)
     }
     first = false;
     hp = g.player.hp;
+    windup = g.boss.windup;
     attack = g.attack;
     dash = g.dash;
     panel = g.panel;

@@ -9,5 +9,7 @@ All recordings are distributed under [CC0 1.0](https://creativecommons.org/publi
 | Shot | laserSmall_000 | [Kenney, Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) |
 | Dash, damage, panel opening, letter accepted or delivered | maximize_002, glitch_002, open_002, confirmation_002 | [Kenney, Interface Sounds](https://opengameart.org/content/interface-sounds) |
 
+The sentinel windup uses Kenney’s question_004 from the same Interface Sounds pack (CC0).
+
 Music retains its original MP3 encoding. Effects were converted from Ogg to PCM WAV.
 Playback uses [miniaudio 0.11.22](https://github.com/mackron/miniaudio/tree/0.11.22). Its license ships in the Licenses directory.
