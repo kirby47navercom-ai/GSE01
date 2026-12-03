@@ -370,8 +370,9 @@ void Game::Update(float dt)
                 if (!chapter.enabled && !InTown(e.pos))
                 {
                     tick(e.respawn);
+                    if (e.respawn > 0) continue;
                     const Enemy spawn = GenerateChunk(cell, seed).enemies[index];
-                    if (e.respawn <= 0 && Length(spawn.pos - player.pos) > ShotRange + 60)
+                    if (Length(spawn.pos - player.pos) > ShotRange + 60)
                     {
                         e = spawn;
                         e.cooldown = 1.f;
