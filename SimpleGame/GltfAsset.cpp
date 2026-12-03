@@ -334,6 +334,10 @@ namespace Assets
                 const auto& source = data->materials[i];
                 Material material;
                 material.name = source.name ? source.name : "material-" + std::to_string(i);
+                material.roughness = source.pbr_metallic_roughness.roughness_factor;
+                material.metallic = source.pbr_metallic_roughness.metallic_factor;
+                Require(material.roughness >= 0 && material.roughness <= 1 && material.metallic >= 0
+                            && material.metallic <= 1, "Invalid PBR factors");
                 std::copy_n(source.pbr_metallic_roughness.base_color_factor, 4, material.color.begin());
                 Require(Finite(material.color), "Non-finite material color");
                 for (float value : material.color)
@@ -431,10 +435,27 @@ namespace Assets
                     part.name = node.name ? node.name : node.mesh->name ? node.mesh->name : "mesh-" + std::to_string(n);
                     part.material =
                         primitive.material ? static_cast<int>(primitive.material - data->materials) : defaultMaterial;
-                    part.vertices.reserve(count);
+                    std::vector<int> remap;
+                    if (primitive.indices && normals)
+                    {
+                        remap.assign(positions->count, -1);
+                        part.indices.reserve(count);
+                    }
+                    part.vertices.reserve(remap.empty() ? count : (std::min)(count, remap.size()));
                     for (size_t i = 0; i < count; ++i)
                     {
                         const size_t index = primitive.indices ? cgltf_accessor_read_index(primitive.indices, i) : i;
+                        Require(index < positions->count, "Triangle index outside vertex array");
+                        if (!remap.empty())
+                        {
+                            if (remap[index] >= 0)
+                            {
+                                part.indices.push_back(static_cast<unsigned>(remap[index]));
+                                continue;
+                            }
+                            remap[index] = static_cast<int>(part.vertices.size());
+                            part.indices.push_back(static_cast<unsigned>(remap[index]));
+                        }
                         const auto pos = Read(positions, index, 3);
                         Vertex vertex;
                         vertex.position = {pos[0], pos[1], pos[2]};

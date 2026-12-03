@@ -34,7 +34,9 @@ constexpr float ChunkSize = 640.f;
 constexpr float ShotRange = 320.f;
 constexpr int MaxLifeLevel = 20;
 constexpr int BossMaxHp = 360;
-constexpr Vec BossSpawn{1110, 450};
+constexpr Vec BossSpawn{4 * ChunkSize + 350, 420};
+constexpr float BossWaveRadius = 125.f;
+bool IsBossPlaza(Cell cell);
 int ExperienceForLevel(int level);
 Cell CellAt(Vec p);
 uint32_t CellHash(Cell cell, uint32_t seed);
@@ -102,7 +104,9 @@ struct Enemy
     int hp = 60;
     float cooldown = 0, windup = 0, flash = 0;
     float respawn = 0;
+    float shieldFlash = 0;
     Vec aim;
+    int aimResident = -1; // Resident vector index, or -1 for the player.
 };
 
 enum class Vocation
@@ -242,6 +246,7 @@ public:
     void ClearInput();
     void Interact();
     void RequestLoad();
+    void RequestSave();
     void Die(LetterChapter::Cause cause = LetterChapter::Cause::Unknown);
     void StartLetterChapter();
     void RestartLetterChapter();
@@ -288,6 +293,22 @@ public:
         int village = -1);
     std::vector<WorldIncident> incidents; // Session breadcrumbs, deliberately not save data.
     std::vector<Resident> residents;
+    std::map<Cell, std::vector<int>> residentCells;
+    int residentQueries = 0, residentCandidates = 0;
+    template<class Visit> void VisitNearbyResidents(Vec position, float radius, Visit visit)
+    {
+        ++residentQueries;
+        const Cell lo = CellAt(position - Vec{radius, radius});
+        const Cell hi = CellAt(position + Vec{radius, radius});
+        for (int y = lo.second; y <= hi.second; ++y)
+            for (int x = lo.first; x <= hi.first; ++x)
+                if (auto it = residentCells.find({x, y}); it != residentCells.end())
+                {
+                    residentCandidates += static_cast<int>(it->second.size());
+                    for (int index : it->second)
+                        visit(residents[index], index);
+                }
+    }
     std::vector<VillageLetter> letters;
     uint64_t nextNewsSerial = 1;
     float newsTimer = 0, socialTimer = 0;
@@ -306,6 +327,7 @@ public:
     std::vector<Projectile> projectiles;
     Enemy boss;
     bool bossAwake = false;
+    bool BossInRange() const { return bossAwake && !levelOneComplete && Length(boss.pos - player.pos) <= 1000; }
     bool autoFire = true, levelOneComplete = false;
     unsigned learnedDrops = 0;
     int farmKills = 0;
@@ -314,6 +336,8 @@ public:
     Vec camera{320, 380};
     Panel panel = Panel::Briefing;
     Panel beforeLoad = Panel::None;
+    Panel beforeArchive = Panel::None;
+    std::wstring slotStatus;
     std::array<bool, 256> keys{};
     bool dream = false, secretFound = false, rescued = false, fought = false, exchanged = false;
     int hope = 0, selectedEcho = -1, archivePage = 0, journalPage = 0;

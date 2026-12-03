@@ -19,6 +19,11 @@ int main()
         }
     }
     const auto camera = Camera();
+    const auto clip = M4::Identity();
+    assert(!OutsideView(clip, {0,0,0}, {.1f,.1f,.1f}));
+    assert(!OutsideView(clip, {2,0,0}, {1,.1f,.1f})); // A boundary-crossing tile must stay visible.
+    assert(OutsideView(clip, {-2,0,0}, {.1f,.1f,.1f}));
+    assert(OutsideView(clip, {0,2,0}, {.1f,.1f,.1f}));
     const auto feet = Project(camera, {0, 0, 0}), head = Project(camera, {0, 56, 0});
     assert(std::abs(feet.x) < .05f && feet.z > -1 && feet.z < 1);
     assert(head.y > feet.y);

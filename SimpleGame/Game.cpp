@@ -32,8 +32,16 @@ const wchar_t* RoleName(Role r)
     return names[static_cast<int>(r)];
 }
 
+bool IsBossPlaza(Cell cell)
+{
+    const Cell chapter = CellAt(LetterChapter::Sentinel);
+    return cell == CellAt(BossSpawn) || cell == chapter || cell == Cell{chapter.first, chapter.second + 1};
+}
+
 std::array<Obstacle, 4> Buildings(Cell c, uint32_t seed)
 {
+    if (IsBossPlaza(c))
+        return {};
     const Vec base{c.first * ChunkSize, c.second * ChunkSize};
     // Buildings stay inside disjoint plots, with a continuous perimeter and cross-street.
     // Even after adding the character's 12-unit collision radius, no plot can seal a road.
@@ -124,7 +132,7 @@ void Game::Nearby()
                 if (chapter.enabled && c.first == 0 && c.second >= -22 && c.second <= 0)
                 {
                     const bool encounter =
-                        c.second == -14
+                        (c.second == -14 || c.second == LetterChapter::PatrolRow)
                         || (chapter.route == LetterChapter::Route::Shop && (c.second == -4 || c.second == -9));
                     chunk.enemies[0].hp = encounter ? 60 : 0;
                     chunk.enemies[1].hp = encounter && (chunk.hash & 1u) ? 60 : 0;
@@ -200,8 +208,10 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
     }
     if (chapter.enabled && &e == &boss && chapter.recovery <= 0)
     {
+        e.shieldFlash = .22f;
         return;
     }
+    e.shieldFlash = 0;
     e.hp = (std::max)(0, e.hp - damage);
     e.flash = .15f;
     if (!e.hp)
@@ -283,6 +293,7 @@ void Game::Attack()
 
 void Game::Update(float dt)
 {
+    residentQueries = residentCandidates = 0;
     if (panel != Panel::None)
     {
         return;
@@ -370,21 +381,22 @@ void Game::Update(float dt)
             tick(e.flash);
             Resident* targetNpc = nullptr;
             float npcDistance = 280.f;
-            if (!InTown(e.pos))
+            if (e.windup <= 0 && !InTown(e.pos))
             {
-                for (auto& npc : residents)
+                VisitNearbyResidents(e.pos, 280, [&](Resident& npc, int)
                 {
                     if (npc.body.hp <= 0 || InTown(npc.body.pos))
                     {
-                        continue;
+                        return;
                     }
                     const float distance = Length(npc.body.pos - e.pos);
-                    if (distance < npcDistance && ClearPath(e.pos, npc.body.pos, 4))
+                    if ((distance < npcDistance || (targetNpc && distance == npcDistance && npc.id < targetNpc->id))
+                        && ClearPath(e.pos, npc.body.pos, 4))
                     {
                         targetNpc = &npc;
                         npcDistance = distance;
                     }
-                }
+                });
             }
             const bool targetPlayer = !InTown(player.pos) && (!targetNpc
                 || Length(player.pos - e.pos) <= npcDistance);
@@ -397,7 +409,7 @@ void Game::Update(float dt)
                 if (e.windup <= 0)
                 {
                     e.cooldown = 1.15f;
-                    if (targetPlayer && Length(player.pos - e.aim) < 76 && invulnerable <= 0)
+                    if (e.aimResident < 0 && !InTown(player.pos) && Length(player.pos - e.aim) < 76 && invulnerable <= 0)
                     {
                         player.hp -= 18;
                         invulnerable = .55f;
@@ -409,10 +421,11 @@ void Game::Update(float dt)
                             return;
                         }
                     }
-                    else if (!targetPlayer && targetNpc && targetNpc->body.hp > 0
-                        && Length(targetNpc->body.pos - e.aim) < 76)
+                    else if (e.aimResident >= 0 && static_cast<size_t>(e.aimResident) < residents.size())
                     {
-                        HurtResident(*targetNpc, 18);
+                        auto& locked = residents[e.aimResident];
+                        if (locked.body.hp > 0 && !InTown(locked.body.pos) && Length(locked.body.pos - e.aim) < 76)
+                            HurtResident(locked, 18);
                     }
                 }
             }
@@ -425,6 +438,7 @@ void Game::Update(float dt)
                 else if (e.cooldown <= 0)
                 {
                     e.windup = .65f;
+                    e.aimResident = targetPlayer ? -1 : static_cast<int>(targetNpc - residents.data());
                     e.aim = targetPos;
                 }
             }
@@ -509,8 +523,11 @@ Game::Target Game::Nearest() const
             target = {kind, index, cell, distance};
         }
     };
-    offer(1, {550, 340}, {0, 0});
-    offer(2, {135, 420}, {0, 0});
+    if (!chapter.enabled)
+    {
+        offer(1, {550, 340}, {0, 0});
+        offer(2, {135, 420}, {0, 0});
+    }
     for (const auto& cell : active)
     {
         const auto& c = chunks.at(cell);
@@ -523,7 +540,7 @@ Game::Target Game::Nearest() const
         {
             offer(4, base + Vec{180, 550}, cell);
         }
-        if (dream && !secretFound && cell == Cell{0, 0})
+        if (!chapter.enabled && dream && !secretFound && cell == Cell{0, 0})
         {
             offer(5, {575, 540}, cell);
         }
@@ -553,7 +570,7 @@ std::wstring Game::Prompt() const
         return std::wstring(L"E  ") + StoryCitizenName + (rescued ? L"와 이야기" : L" 구조 / 파편 2개");
     case 3:
     case 4:
-        return L"E  보급 상자 열기 / 드랍에 다가가 자동 습득";
+        return L"E  보급 상자 열기";
     case 5:
         return L"E  존재하지 않는 열세 번째 기록";
     case 6:
@@ -570,11 +587,6 @@ void Game::Interact()
         return;
     }
     Target target = Nearest();
-    if (chapter.enabled && (target.kind == 1 || target.kind == 2 || target.kind == 5))
-    {
-        Notice(ChapterObjective());
-        return;
-    }
     switch (target.kind)
     {
     case 1:
@@ -592,6 +604,9 @@ void Game::Interact()
             const Vec position{target.cell.first * ChunkSize + (target.kind == 3 ? 430.f : 180.f),
                 target.cell.second * ChunkSize + (target.kind == 3 ? 420.f : 550.f)};
             SpawnDrop(position, DropKind::Soul, 12);
+            if (chapter.enabled && chapter.stage == LetterChapter::Stage::Road
+                && target.cell == Cell{0, LetterChapter::SupplyRow} && target.kind == 4)
+                SpawnDrop(position, DropKind::Heal, 30);
             if (target.cell == Cell{0, 0} && target.kind == 3)
             {
                 SpawnDrop(position + Vec{35, 0}, DropKind::Weapon, 1);
@@ -632,7 +647,15 @@ void Game::RequestLoad()
         beforeLoad = panel;
     }
     panel = Panel::ConfirmLoad;
+    slotStatus.clear();
     ClearInput();
+}
+
+void Game::RequestSave()
+{
+    slotStatus = Save(savePath) ? L"저장 완료" : L"저장 실패 · 경로와 디스크 공간을 확인하세요.";
+    message = slotStatus;
+    messageTime = 6;
 }
 
 std::wstring Game::EchoDialogue(const Echo& e) const
@@ -803,6 +826,14 @@ void Game::Press(unsigned char input)
         if (panel == Panel::ConfirmLoad)
         {
             panel = beforeLoad;
+            slotStatus = message = L"불러오기를 취소했어요.";
+            messageTime = 6;
+            ClearInput();
+            return;
+        }
+        if (panel == Panel::Archive)
+        {
+            panel = beforeArchive;
             ClearInput();
             return;
         }
@@ -810,17 +841,25 @@ void Game::Press(unsigned char input)
         {
             return;
         }
+        slotStatus.clear();
         panel = panel == Panel::None ? Panel::Pause : Panel::None;
         ClearInput();
         return;
     }
     if (key == '\t')
     {
-        if (chapter.enabled && panel != Panel::None && panel != Panel::Archive && panel != Panel::Pause)
+        if (panel == Panel::ConfirmLoad || panel == Panel::ConfirmDeath ||
+            (chapter.enabled && panel != Panel::None && panel != Panel::Archive && panel != Panel::Pause))
         {
             return;
         }
-        panel = panel == Panel::Archive ? Panel::None : Panel::Archive;
+        if (panel == Panel::Archive)
+            panel = beforeArchive;
+        else
+        {
+            beforeArchive = panel;
+            panel = Panel::Archive;
+        }
         ClearInput();
         return;
     }
@@ -871,12 +910,22 @@ void Game::Press(unsigned char input)
     }
     if (panel == Panel::ConfirmLoad && key == 13)
     {
-        const bool ok = Load(savePath);
-        if (!ok)
+        std::error_code error;
+        if (!std::filesystem::exists(savePath, error) && !error)
         {
             panel = beforeLoad;
-            Notice(L"저장을 읽지 못했습니다. 현재 세계는 유지됩니다.");
+            slotStatus = L"저장 파일이 없어요.";
         }
+        else if (!Load(savePath))
+        {
+            panel = beforeLoad;
+            slotStatus = L"저장 파일을 읽지 못했어요. 파일 손상 또는 접근 권한을 확인하세요.";
+        }
+        else
+            slotStatus = L"불러오기 완료";
+        message = slotStatus;
+        messageTime = 6;
+        ClearInput();
         return;
     }
     if (chapter.enabled && key == 13 && (panel == Panel::Death || panel == Panel::LevelComplete))
@@ -975,7 +1024,8 @@ std::wstring Game::Objective() const
     {
         if (bossAwake)
         {
-            return L"LEVEL 1 / 동쪽 (1,0) 꿈의 문지기 처치 / 붉은 원 밖으로 회피";
+            return L"동쪽 대로의 꿈의 문지기 처치 · 구역 (" + std::to_wstring(CellAt(BossSpawn).first)
+                + L"," + std::to_wstring(CellAt(BossSpawn).second) + L")";
         }
         if (!(chunks.at({0, 0}).flags & 1) && learnedDrops == 0)
         {
@@ -998,7 +1048,7 @@ std::wstring Game::Objective() const
     }
     if (echoes.empty())
     {
-        return L"04  한 삶을 마치세요. 전투 사망 또는 K 테스트 사망.";
+        return L"04  한 삶을 마치면 전승 기록이 남아요.";
     }
     if (std::none_of(echoes.begin(),
             echoes.end(),

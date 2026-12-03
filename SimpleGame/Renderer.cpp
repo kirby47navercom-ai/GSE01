@@ -241,7 +241,7 @@ void Renderer::BeginWorld3D(float x, float z, float clock, bool dream)
             std::cerr << "[World3D] HDR depth attachment failed; direct rendering enabled.\n";
             scenePass = false;
             post.enabled = false;
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, outputFramebuffer);
             glViewport(viewportX, viewportY, viewportW, viewportH);
         }
     }
@@ -253,7 +253,7 @@ void Renderer::EndWorld3D()
 {
     if (worldActive)
     {
-        world->Draw(stats, batching, scenePass);
+        world->Draw(stats, batching, scenePass, performanceMode);
     }
     worldActive = false;
 }
@@ -270,6 +270,12 @@ void Renderer::Shape3D(
     {
         world->Shape(kind, center, size, color, yaw, pitch);
     }
+}
+
+void Renderer::ProjectRing3D(float x, float z, float radius, float width, Color color, float progress)
+{
+    if (worldActive)
+        world->ProjectRing(x,z,radius,width,color,progress);
 }
 
 void Renderer::Beam3D(World3D::V3 a, World3D::V3 b, float width, Color color)
@@ -472,7 +478,7 @@ void Renderer::EndScene()
         PostPass(blurFbo[1], blurTexture[0], 1, 2, 0);
         PostPass(blurFbo[0], blurTexture[1], 1, 0, 2);
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, outputFramebuffer);
     glViewport(viewportX, viewportY, viewportW, viewportH);
     glUseProgram(postProgram);
     glUniform1i(glGetUniformLocation(postProgram, "u_Scene"), 0);
@@ -897,19 +903,19 @@ void Renderer::Resize(int width, int height)
     viewportY = (height - viewportH) / 2;
 }
 
-void Renderer::Begin(Color background)
+void Renderer::Begin(Color background, bool renderWorld)
 {
     worldActive = false;
     stats = {};
-    uiPass = false;
+    uiPass = !renderWorld;
     drawOrigin = {0, 0};
     instances.clear();
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_FRAMEBUFFER_SRGB); // The presentation shader performs the single output encoding.
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, outputFramebuffer);
     glClearColor(.008f, .012f, .022f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
-    scenePass = postReady && post.enabled;
+    scenePass = renderWorld && postReady && post.enabled;
     if (scenePass)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);

@@ -21,6 +21,7 @@ public:
     void Shape(
         World3D::Primitive kind, World3D::V3 center, World3D::V3 size, Color color, float yaw = 0, float pitch = 0);
     void Beam(World3D::V3 a, World3D::V3 b, float width, Color color);
+    void ProjectRing(float x, float z, float radius, float width, Color color, float progress);
     void Human(float x,
         float z,
         float height,
@@ -36,14 +37,16 @@ public:
         const std::string& clip, float seconds, Color tint, float travelled);
     bool CharacterAsset(int appearanceId, World3D::V3 position, float height, float yaw,
         const std::string& clip, float seconds, Color tint);
-    void Draw(RenderStats& stats, bool batching, bool hdr);
+    void Draw(RenderStats& stats, bool batching, bool hdr, bool performanceMode);
     Point Project(float x, float z, float height) const;
 
 private:
     struct Mesh
     {
-        GLuint vao = 0, vbo = 0, texture = 0, skinVbo = 0;
+        GLuint vao = 0, vbo = 0, texture = 0, skinVbo = 0, indexBuffer = 0;
         GLsizei count = 0;
+        float roughness = .75f, metallic = 0;
+        GLuint detail = 0;
     };
 
     struct Item
@@ -74,6 +77,7 @@ private:
         World3D::V3 low{}, high{};
         GLuint poseTexture = 0;
         bool ownsPoseTexture = true;
+        bool usesPose = true;
         std::vector<Binding> bindings;
     };
 
@@ -82,7 +86,9 @@ private:
     bool modularCharactersReady = false;
     bool CanAssemble(const Assets::Appearance& appearance) const;
     void LoadModelAssets(const std::filesystem::path& directory, Renderer& owner);
-    bool LoadModelAsset(const Assets::AssetFile& source, Renderer& owner, const LoadedAsset* sharedRig = nullptr);
+    using ImageCache = std::map<std::vector<unsigned char>, GLuint>;
+    bool LoadModelAsset(const Assets::AssetFile& source, Renderer& owner, ImageCache& images,
+        const LoadedAsset* sharedRig = nullptr);
     bool QueueAppearance(const Assets::Appearance& appearance, float x, float z, float height,
         float facingX, float facingZ, float phase, Color tint, CharacterClip clip);
     bool QueueAppearanceClip(const Assets::Appearance& appearance, const World3D::M4& transform,
@@ -98,6 +104,10 @@ private:
     std::array<std::vector<Item>, 6> people;
     bool charactersReady = false;
     std::array<GLuint, 2> poseTextures{};
+    std::map<std::string, GLuint> detailMaps;
+    GLint detailEnabled = -1;
+    GLuint streetReflection = 0;
+    void BindDetail(GLuint texture);
     void LoadCharacters(const std::filesystem::path& directory, Renderer& owner);
     void DrawPeople(RenderStats& stats, bool batching, bool transparent, bool shadow);
     std::array<std::vector<Item>, 8> batches;

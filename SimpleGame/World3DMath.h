@@ -147,6 +147,24 @@ namespace World3D
             (m.v[2] * p.x + m.v[6] * p.y + m.v[10] * p.z + m.v[14]) / w};
     }
 
+    // Reject only if the complete box lies beyond one side of the perspective frustum.
+    inline bool OutsideView(const M4& view, V3 center, V3 halfExtent)
+    {
+        for (int axis : {0, 1})
+        {
+            for (float sign : {-1.f, 1.f})
+            {
+                const float x = view.v[3] + sign * view.v[axis];
+                const float y = view.v[7] + sign * view.v[4 + axis];
+                const float z = view.v[11] + sign * view.v[8 + axis];
+                const float distance = x*center.x + y*center.y + z*center.z + view.v[15] + sign*view.v[12 + axis];
+                if (distance + std::abs(x)*halfExtent.x + std::abs(y)*halfExtent.y + std::abs(z)*halfExtent.z < 0)
+                    return true;
+            }
+        }
+        return false;
+    }
+
     inline bool SegmentHitsBox(V3 start, V3 end, V3 center, V3 size)
     {
         float entry = 0, exit = 1;

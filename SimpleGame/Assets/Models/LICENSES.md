@@ -1,5 +1,25 @@
 # Character reference assets
 
+## Modular face geometry
+
+The fitted skin and eyeballs derive from the MakeHuman hm08 base mesh. The source
+file records the CC0 release by Data Collection AB, Joel Palmius and Jonas Hauquier.
+The face is cropped, reduced, reshaped for two bodies and weighted to the game's
+existing neck and head joints. The face and iris textures are generated for this project.
+[MakeHuman base.obj](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj)
+
+## Surface photography
+
+The nine packed detail maps are derived from Poly Haven CC0 materials.
+Sources: [asphalt](https://polyhaven.com/a/asphalt_04), [paving](https://polyhaven.com/a/concrete_pavement),
+[concrete](https://polyhaven.com/a/brushed_concrete), [metal](https://polyhaven.com/a/metal_plate),
+[wood](https://polyhaven.com/a/oak_wood_planks), [denim](https://polyhaven.com/a/denim_fabric),
+[leather](https://polyhaven.com/a/brown_leather), [bark](https://polyhaven.com/a/bark_brown_01),
+[fur textile](https://polyhaven.com/a/faux_fur_geometric). [Asset license](https://polyhaven.com/license).
+The shipping PNGs combine OpenGL tangent-space normal XY, relative albedo luminance and roughness.
+The prefiltered six-band reflection map is derived from the CC0
+[Cobblestone Street Night panorama](https://polyhaven.com/a/cobblestone_street_night).
+
 ## VRoid HairSample_Female / HairSample_Male
 
 Creator/source: pixiv / VRoid Studio. License: CC0 1.0.

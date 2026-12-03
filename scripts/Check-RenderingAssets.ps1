@@ -105,7 +105,7 @@ foreach ($asset in $assets)
 }
 
 $startupSource = Get-Content -LiteralPath (Join-Path $projectPath 'SimpleGame.cpp') -Raw -Encoding UTF8
-if (!$startupSource.Contains('Is3DReady()') -or !$startupSource.Contains('GLUT_DEPTH'))
+if (!$startupSource.Contains('Is3DReady()') -or !$startupSource.Contains('glfwWindowHint(GLFW_DEPTH_BITS, 24)'))
 {
     throw '3D renderer initialization gate/depth buffer missing.'
 }
@@ -168,8 +168,8 @@ foreach ($source in @('GltfAsset.cpp', 'ModelCatalog.cpp', 'WorldModelAssets.cpp
     }
 }
 $assetSource = Get-Content -LiteralPath (Join-Path $projectPath 'WorldModelAssets.cpp') -Raw -Encoding UTF8
-if (!$assetSource.Contains('Assets::LoadGlb') -or !$assetSource.Contains('Assets::BakePoses')
-    -or !$assetSource.Contains('CanAssemble') -or !$assetSource.Contains('sharedRig'))
+if (!$assetSource.Contains('Assets::LoadGlb') -or !$assetSource.Contains('Assets::BakePoses') -or
+    !$assetSource.Contains('CanAssemble') -or !$assetSource.Contains('sharedRig'))
 {
     throw 'GLB loading, animation baking or common-rig assembly source contract missing.'
 }

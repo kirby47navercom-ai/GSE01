@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "UIActors.h"
+#include "GameAudio.h"
 #include "SceneDrawing.h"
 #include "WorldPresentation.h"
 #include <algorithm>
@@ -23,14 +24,10 @@ namespace
 
     void Card(Renderer* r, float x, float y, float w, float h)
     {
-        constexpr float cut = 10;
-        r->Quad({x + cut, y}, {x + w, y}, {x + w, y + h - cut}, {x + cut, y + h - cut}, Surface);
-        r->Quad({x + cut, y}, {x + cut, y + h - cut}, {x, y + h - cut}, {x, y + cut}, Surface);
-        r->Quad({x, y + h - cut}, {x + w, y + h - cut}, {x + w - cut, y + h}, {x, y + h}, Surface);
-        r->Line({x + cut, y}, {x + w, y}, 1, Rule);
-        r->Line({x, y + cut}, {x + cut, y}, 1, Accent);
-        r->Line({x + w, y + h - cut}, {x + w - cut, y + h}, 1, Accent);
-        r->Line({x, y + h}, {x + w - cut, y + h}, 1, Rule);
+        r->Rect(x, y, w, h, Surface);
+        r->Rect(x, y, w, 3, Rule);
+        r->Rect(x, y, 28, 3, Success);
+        r->Line({x, y + h}, {x + w, y + h}, 1, Rule);
     }
 
     void Fade(Renderer* r, float x, float y, float w, float h, float alpha = .85f)
@@ -41,6 +38,14 @@ namespace
             const float falloff = std::clamp((1.f - i / 12.f) * 2.f, 0.f, 1.f);
             r->Rect(x + w * i / 12, y, w / 12 + 1, h, Alpha(Background, alpha * falloff));
         }
+    }
+
+    void HudPlate(Renderer* renderer, const Sprite& plate, float x, float y, float width, float height)
+    {
+        if (plate.texture)
+            renderer->Image(plate, x, y, width, height);
+        else
+            Fade(renderer, x, y, width, height);
     }
 
     void Seal(Renderer* r, float x, float y, float size, Color color = Accent)
@@ -55,10 +60,10 @@ namespace
 
     void Key(Renderer* r, float x, float y, const std::wstring& key, float width = 36)
     {
-        r->Rect(x, y, width, 28, Alpha(Surface, .9f));
-        r->Line({x, y}, {x + width, y}, 1, Rule);
-        r->Line({x, y + 28}, {x + width, y + 28}, 1, Rule);
-        Text(r, x + 8, y + 3, key, 16, Paper, static_cast<int>(width - 12));
+        r->Rect(x, y + 2, width, 26, Rule);
+        r->Rect(x, y, width, 25, Background);
+        r->Rect(x, y, 2, 25, Success);
+        Text(r, x + 5, y - 1, key, r->ViewportWidth() <= 800 ? (key.size() > 2 && width < 50 ? 19 : 24) : 16, Paper, static_cast<int>(width - 7));
     }
 
     void Command(Renderer* r,
@@ -70,16 +75,13 @@ namespace
         float width = 304,
         bool enabled = true)
     {
-        Fade(r, x, y, width, 52, primary && enabled ? .85f : .4f);
         const Color ink = enabled ? Paper : Secondary;
-        r->Line({x, y + 52}, {x + width, y + 52}, 1, primary && enabled ? Accent : Rule);
-        if (primary && enabled)
-        {
-            r->Line({x, y + 18}, {x + 6, y + 26}, 2, Accent);
-            r->Line({x + 6, y + 26}, {x, y + 34}, 2, Accent);
-        }
-        Text(r, x + 18, y + 15, key, 17, enabled ? Accent : Secondary, 76);
-        Text(r, x + 111, y + 12, label, 21, ink, static_cast<int>(width - 122));
+        const Color edge = enabled && primary ? Accent : Rule;
+        r->Rect(x, y, width, 52, Alpha(Surface, enabled ? .96f : .60f));
+        r->Rect(x, y, enabled && primary ? 4.f : 1.f, 52, edge);
+        r->Line({x, y + 52}, {x + width, y + 52}, 1, edge);
+        Key(r, x + 14, y + 12, key, 76);
+        Text(r, x + 104, y + 10, label, r->ViewportWidth() <= 800 ? 26 : 21, ink, static_cast<int>(width - 114));
     }
 
     void Meter(Renderer* r, float x, float y, float width, float ratio, Color color, float height = 5)
@@ -97,14 +99,14 @@ namespace
         r->Image(art, center - width / 2, bottom - height, width, height, {1, 1, 1, alpha});
     }
 
-    void Sheet(Renderer* r, const std::wstring&, const std::wstring& title, const std::wstring& subtitle)
+    void Sheet(Renderer* r, const Sprite& backdrop, const std::wstring& title, const std::wstring& subtitle)
     {
         r->Rect(0, 0, 1280, 720, Background);
-        Fade(r, 0, 0, 640, 720, .6f);
-        r->Ellipse(1178, 81, 42, 42, Alpha(Accent, .16f));
-        r->Ellipse(1194, 66, 40, 40, Background);
-        Seal(r, 64, 42, 12);
-        r->Line({86, 42}, {190, 42}, 1, Rule);
+        if (backdrop.texture)
+            r->Image(backdrop, 0, 0, 1280, 720);
+        r->Rect(0, 0, 1280, 720, Alpha(Background, .64f));
+        r->Rect(0, 637, 1280, 83, Surface);
+        r->Rect(46, 84, 3, 71, Accent);
         Text(r, 64, 78, title, 38);
         Text(r, 66, 137, subtitle, 19, Secondary, 1140);
         r->Line({64, 184}, {1216, 184}, 1, Rule);
@@ -135,34 +137,17 @@ namespace
         }
     }
 
-    void Action(Renderer* r, float x, const wchar_t* key, const wchar_t* label, float ready, int symbol)
+    void Action(Renderer* r, const Sprite& icon, float x, const wchar_t* key, const std::wstring& label, float ready, Color state)
     {
-        const Color icon = ready >= 1 ? Paper : Alpha(Paper, .3f);
-        r->Ellipse(x, 625, 25, 25, Surface);
-        Circle(r, x, 625, 25, ready >= 1 ? Accent : Rule);
-        if (symbol == 0)
-        {
-            r->Line({x + 5, 613}, {x - 6, 627}, 2, icon);
-            r->Line({x - 6, 627}, {x + 5, 623}, 2, icon);
-            r->Line({x + 5, 623}, {x - 4, 638}, 2, icon);
-        }
-        else if (symbol == 1)
-        {
-            Circle(r, x, 625, 9, Paper);
-            r->Line({x - 13, 625}, {x + 13, 625}, 1, Paper);
-            r->Line({x, 612}, {x, 638}, 1, Paper);
-        }
-        else
-        {
-            r->Ellipse(x, 625, 11, 11, Paper);
-            r->Ellipse(x + 5, 621, 10, 10, Surface);
-        }
-        Key(r, x - 17, 661, key, 34);
-        Text(r, x - 32, 575, label, 17, Secondary, 82);
-        if (ready < 1)
-        {
-            Meter(r, x - 22, 653, 44, ready, Accent, 2);
-        }
+        constexpr float y = 636, width = 112;
+        r->Rect(x, y, width, 57, Surface);
+        if (icon.texture)
+            Portrait(r, icon, x + 26, y + 28, 21, ready < 1 ? .55f : 1.f);
+        Key(r, x + 5, y + 27, key, 43);
+        Text(r, x + 50, y + 19, label, r->ViewportWidth() <= 800 && label.size() <= 2 ? 22 : 16, Paper, 62);
+        r->Rect(x, y + 55, width, 2, Rule);
+        if (ready > 0)
+            r->Rect(x, y + 55, width * ready, 2, state);
     }
 }
 
@@ -177,14 +162,15 @@ void WorldLabelsActor::Draw(SceneContext& context) const
     ScenePainter paint(context);
     std::array<WorldPresentation::Rect, 64> occupied{};
     size_t occupiedCount = 0;
+    const bool comparing = g.chapter.enabled && g.chapter.stage == LetterChapter::Stage::Route;
     for (const auto& box :
-        {WorldPresentation::Rect{24, 28, 425, 226}, {24, 543, 433, 153}, {965, 525, 283, 173}, {1085, 20, 160, 190}})
+        {WorldPresentation::Rect{17, 21, comparing ? 625.f : 455.f, g.messageTime > 0 ? (comparing ? 385.f : 330.f) : (comparing ? 228.f : 180.f)}, {5, 583, 394, 124}, {904, 605, 351, 90}, {429, 593, 468, 109}, {1085, 20, 160, 190}})
     {
         occupied[occupiedCount++] = box;
     }
     if (g.bossAwake)
     {
-        occupied[occupiedCount++] = {477, 26, 540, 75};
+        occupied[occupiedCount++] = {469, 15, 581, 94};
     }
     if (context.showDebugStats)
     {
@@ -282,7 +268,7 @@ void WorldLabelsActor::Draw(SceneContext& context) const
             const Vec pos{cell.first * ChunkSize + (i ? 180 : 430), cell.second * ChunkSize + (i ? 550 : 420)};
             if (!(chunk.flags & (i ? 2u : 1u)) && Length(pos - g.player.pos) < 85 && g.ClearPath(pos, g.player.pos))
             {
-                label(pos, 42, L"기억 보급함", L"E 열기");
+                label(pos, 42, L"기억 보급함", g.chapter.enabled && cell == Cell{0, LetterChapter::SupplyRow} && i == 1 ? L"회복 보급" : L"보급");
             }
         }
         for (const auto& drop : chunk.drops)
@@ -299,13 +285,16 @@ void WorldLabelsActor::Draw(SceneContext& context) const
     {
         label(nearestDrop->pos, 30, DropName(nearestDrop->kind), L"다가가면 습득");
     }
-    if (Length(g.player.pos - Vec{135, 420}) < 130)
+    if (g.chapter.enabled && g.chapter.stage == LetterChapter::Stage::Letter &&
+        Length(g.player.pos - LetterChapter::Sender) < 130)
+        label(LetterChapter::Sender, WorldPresentation::ResidentHeight + 25, L"오르페", L"편지 발신인");
+    if (!g.chapter.enabled && Length(g.player.pos - Vec{135, 420}) < 130)
     {
-        label({135, 420}, WorldPresentation::ResidentHeight + 25, StoryCitizenName, L"E 대화");
+        label({135, 420}, WorldPresentation::ResidentHeight + 25, StoryCitizenName, L"시민");
     }
-    if (Length(g.player.pos - Vec{550, 340}) < 100)
+    if (!g.chapter.enabled && Length(g.player.pos - Vec{550, 340}) < 100)
     {
-        label({550, 340}, 103, L"등가교환", L"E 계약");
+        label({550, 340}, 103, L"등가교환", L"교환 단말");
     }
     for (const auto& echo : g.echoes)
     {
@@ -314,7 +303,7 @@ void WorldLabelsActor::Draw(SceneContext& context) const
             label(echo.pos,
                 WorldPresentation::HeroHeight + 25,
                 L"전승자 " + std::to_wstring(echo.memory.id),
-                std::wstring(RoleName(echo.role)) + L" · E 대화");
+                std::wstring(RoleName(echo.role)) + L" · 전승 기록");
         }
     }
     for (const auto& village : Villages())
@@ -329,7 +318,7 @@ void WorldLabelsActor::Draw(SceneContext& context) const
         }
     }
     const Vec shrines[] = {{840, 420}, {-240, 420}, {350, 1060}};
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; !g.chapter.enabled && i < 3; ++i)
     {
         if (Length(shrines[i] - g.player.pos) < 95)
         {
@@ -338,7 +327,8 @@ void WorldLabelsActor::Draw(SceneContext& context) const
     }
     if (g.bossAwake && g.boss.hp > 0)
     {
-        label(g.boss.pos, WorldPresentation::BossHeight + 25, L"꿈의 문지기", L"보스");
+        label(g.boss.pos, WorldPresentation::BossHeight + 25, g.chapter.enabled ? L"우편 문지기" : L"꿈의 문지기",
+            g.boss.shieldFlash > 0 ? L"방어 · 피해 차단" : L"보스");
     }
 }
 
@@ -371,7 +361,10 @@ void MinimapActor::Draw(SceneContext& context) const
     // Existing actor origin is (0,-96).
     constexpr float cx = 1158, cy = 211, radius = 68;
     r->Ellipse(cx, cy, radius, radius, Surface);
-    Circle(r, cx, cy, radius + 3, Rule);
+    if (context.radar.texture)
+        r->Image(context.radar, cx - 75, cy - 75, 150, 150);
+    else
+        Circle(r, cx, cy, radius + 3, Rule);
     r->Line({cx - 52, cy}, {cx + 52, cy}, 1, Alpha(Secondary, .16f));
     r->Line({cx, cy - 52}, {cx, cy + 52}, 1, Alpha(Secondary, .16f));
     const auto marker = [&](Vec pos, Color color, float size)
@@ -405,13 +398,6 @@ void MinimapActor::Draw(SceneContext& context) const
     }
     if (game.chapter.enabled)
     {
-        const Vec delta = (game.ChapterDestination() - game.player.pos) * .10f;
-        const Vec offset = Length(delta) > 57 ? Unit(delta) * 57 : delta;
-        Seal(r, cx + offset.x, cy + offset.y, 5);
-        if (game.chapter.stage == LetterChapter::Stage::Route)
-        {
-            marker(LetterChapter::Night, Violet, 5);
-        }
         if (!game.echoes.empty())
         {
             marker(game.echoes.back().pos, Violet, 3);
@@ -424,19 +410,63 @@ void MinimapActor::Draw(SceneContext& context) const
             marker(echo.pos, Violet, 3);
         }
     }
-    for (Vec p : {Vec{840, 420}, Vec{-240, 420}, Vec{350, 1060}})
+    if (!game.chapter.enabled)
     {
-        marker(p, Gold, 3);
+        for (Vec p : {Vec{840, 420}, Vec{-240, 420}, Vec{350, 1060}})
+            marker(p, Gold, 3);
     }
     if (game.bossAwake)
     {
         marker(game.boss.pos, Danger, 5);
     }
-    r->Quad({cx, cy - 6}, {cx + 4, cy + 4}, {cx, cy + 2}, {cx - 4, cy + 4}, Paper);
+    if (game.chapter.enabled ? game.chapter.stage != LetterChapter::Stage::Complete : game.bossAwake)
+    {
+        if (game.chapter.enabled && game.chapter.stage == LetterChapter::Stage::Road && !game.chapter.hiddenMail &&
+            (game.chapter.heardSignals < 3 || game.chapter.postboxClue))
+        {
+            const Vec goal = game.chapter.heardSignals < 3 ? LetterChapter::Relays[game.chapter.heardSignals] : LetterChapter::Postbox;
+            const Vec delta = (goal - game.player.pos) * .10f;
+            const Vec offset = Length(delta) > 46 ? Unit(delta) * 46 : delta;
+            Circle(r, cx + offset.x, cy + offset.y, 5, Violet);
+        }
+        const auto destination = [&](Vec position, Color color)
+        {
+            const Vec delta = (position - game.player.pos) * .10f;
+            if (Length(delta) <= radius - 10)
+            {
+                Seal(r, cx + delta.x, cy + delta.y, 6, color);
+                return;
+            }
+            const Vec dir = Unit(delta);
+            const Vec side{-dir.y, dir.x};
+            const Vec base = Vec{cx, cy} + dir * (radius - 9);
+            const Vec tip = base + dir * 7;
+            const Vec left = base + side * 4, right = base - side * 4;
+            r->Line({left.x, left.y}, {tip.x, tip.y}, 2, color);
+            r->Line({tip.x, tip.y}, {right.x, right.y}, 2, color);
+        };
+        if (game.chapter.stage == LetterChapter::Stage::Route)
+        {
+            destination(LetterChapter::Shop, Accent);
+            destination(LetterChapter::Night, Violet);
+        }
+        else
+            destination(game.chapter.enabled ? game.ChapterDestination() : game.boss.pos, game.chapter.enabled ? Accent : Danger);
+    }
+    const Vec heading = Unit(game.dash > 0 ? game.dashDirection : game.player.facing);
+    const auto arrowPoint = [&](float forward, float sideways) -> Point
+    {
+        return {cx + heading.x * forward - heading.y * sideways,
+            cy + heading.y * forward + heading.x * sideways};
+    };
+    r->Ellipse(cx, cy, 9, 9, Background);
+    r->Quad(arrowPoint(8, 0), arrowPoint(-5, 5), arrowPoint(-2, 0), arrowPoint(-5, -5), Paper);
     Text(r, cx - 5, cy - 97, L"N", 16, Paper, 22);
     const int village = VillageAt(game.player.pos);
+    r->Rect(cx - 75, cy + 77, 150, 31, Surface);
+    r->Rect(cx - 75, cy + 77, 3, 31, Accent);
     Text(r,
-        cx - 45,
+        cx - 62,
         cy + 82,
         game.dream     ? L"꿈의 이면"
         : village >= 0 ? Villages()[village].name
@@ -455,87 +485,136 @@ void HUDActor::Draw(SceneContext& context) const
     }
     auto* r = context.renderer;
     // Combat HUD has three anchors: objective, vitality, and actions. No dashboard cards.
-    Fade(r, 24, 28, 418, 135);
+    const bool compact = r->ViewportWidth() <= 800;
+    const bool route = g.chapter.enabled && g.chapter.stage == LetterChapter::Stage::Route;
+    const bool road = g.chapter.enabled && g.chapter.stage == LetterChapter::Stage::Road;
+    const bool showRune = g.chapter.enabled && g.chapter.rune != LetterChapter::Rune::None;
+    const float h = route ? 218.f : road ? 179.f : showRune || !g.chapter.enabled ? 139.f : 105.f;
+    HudPlate(r, context.nightMailPanel, 18, 21, route ? 620.f : 451.f, h);
     Seal(r, 43, 47, 9);
     Text(r, 65, 34, g.chapter.enabled ? L"01 · 배달되지 않은 편지" : L"끝나지 않는 새벽", 17, Accent, 340);
     const std::wstring objective = g.chapter.enabled     ? g.ChapterObjective()
                                    : g.levelOneComplete  ? g.Objective()
-                                   : g.bossAwake         ? L"꿈의 문지기"
+                                   : g.bossAwake         ? g.Objective()
                                    : g.learnedDrops == 0 ? L"보급 상자 조사"
                                                          : L"꿈의 외곽 탐색";
-    Text(r, 43, 65, Short(objective, 24), 23, Paper, 344);
-    Text(r,
-        43,
-        122,
-        g.chapter.enabled ? std::wstring(L"룬  ") + LetterChapter::RuneName(g.chapter.rune)
-                                + (g.chapter.runeReady ? L"  ·  발동 준비" : L"")
-        : g.levelOneComplete ? L"TAB  기록"
-                             : L"사냥 " + std::to_wstring(std::min(6, g.farmKills)) + L" / 6   ·   성장 "
-                                   + std::to_wstring(g.player.level) + L" / 3",
-        17,
-        Secondary,
-        350);
-    if (!g.chapter.enabled && g.learnedDrops == 0 && !g.levelOneComplete)
+    Text(r, 43, 62, objective, compact ? 26 : 22, Paper, 394);
+    if (route)
     {
-        Key(r, 361, 116, L"E", 32);
+        Text(r, 43, 99, L"동쪽 상점 · 3파편 / 완전 회복 / 추가 매복", compact ? 24 : 20, Accent, 571);
+        Text(r, 43, 129, L"갈래탄 · Q 뒤 첫 발에 보조 탄 2발", compact ? 22 : 18, Paper, 571);
+        Text(r, 43, 166, L"북쪽 신호 · 무료 / 회복 없음 / 두 매복 우회", compact ? 24 : 20, Success, 571);
+        Text(r, 43, 196, L"잔향탄 · Q 뒤 첫 발의 사거리 증가", compact ? 22 : 18, Paper, 571);
+    }
+    if (road)
+    {
+        std::wstring side;
+        if (!g.bossAwake && CellAt(g.player.pos).first == 0 && std::abs(CellAt(g.player.pos).second - LetterChapter::PatrolRow) <= 1)
+            side = L"순찰 구간 · Q 회피 또는 옆길";
+        else if (std::abs(g.player.pos.y - LetterChapter::SupplyCache.y) < 930)
+        {
+            const auto cache = g.chunks.find({0, LetterChapter::SupplyRow});
+            if (cache != g.chunks.end() && !(cache->second.flags & 2u))
+                side = L"서쪽 보급함 · 회복 +30";
+        }
+        if (!g.chapter.hiddenMail && side.empty())
+            side = g.chapter.heardSignals == 3
+                ? (g.chapter.postboxClue ? L"녹슨 우편함 E 조사" : L"유리새벽 주민에게 I로 소문 듣기")
+                : L"보라색 중계기 추적";
+        if (!side.empty())
+            Text(r, 43, 153, (g.chapter.hiddenMail ? L"" : L"선택 " + std::to_wstring(g.chapter.heardSignals) + L"/3 · ")
+                + side, compact ? 22 : 18, Success, 393);
+    }
+    if (showRune || !g.chapter.enabled)
+    {
+        Text(r,
+            43,
+            119,
+            g.chapter.enabled ? std::wstring(L"룬  ") + LetterChapter::RuneName(g.chapter.rune)
+                                    + (g.chapter.runeReady ? L"  ·  발동 준비" : L"")
+            : g.levelOneComplete ? L"TAB  기록"
+                                 : L"사냥 " + std::to_wstring(std::min(6, g.farmKills)) + L" / 6   ·   성장 "
+                                       + std::to_wstring(g.player.level) + L" / 3",
+            17,
+            Secondary,
+            350);
     }
 
-    Fade(r, 24, 575, 433, 121, .92f);
-    Seal(r, 53, 619, 20);
-    if (g.chapter.enabled && g.chapter.hiddenMail)
-    {
-        Seal(r, 53, 619, 11, Gold);
-    }
-    Text(r, 89, 583, L"계승자", 23, Paper, 170);
-    Text(r, 290, 589, L"Lv." + std::to_wstring(g.player.level), 18, Accent, 88);
-    const Color vitality = g.player.hp < g.player.maxHp * .35f ? Danger : Success;
-    Meter(r, 89, 623, 272, static_cast<float>(g.player.hp) / g.player.maxHp, vitality, 7);
+    if (context.vitals.texture)
+        r->Image(context.vitals, 5, 569, 394, 144);
+    else
+        HudPlate(r, context.nightMailPanel, 18, 580, 374, 124);
+    const bool wounded = g.player.hp < g.player.maxHp * .35f;
+    const Color vitality = wounded ? Danger : Success;
+    Seal(r, 44, 609, 10, g.chapter.enabled && g.chapter.hiddenMail ? Gold : Accent);
+    Text(r, 63, 595, L"계승자  Lv." + std::to_wstring(g.player.level), 18, Paper, 167);
+    Text(r, 224, 595, std::to_wstring(g.player.hp) + L" / " + std::to_wstring(g.player.maxHp), compact ? 26 : 19, vitality, 128);
+    Meter(r, 42, 627, 303, static_cast<float>(g.player.hp) / g.player.maxHp, vitality, 8);
     const float xp = g.player.level == MaxLifeLevel
                          ? 1.f
                          : static_cast<float>(g.player.experience) / ExperienceForLevel(g.player.level);
-    Meter(r, 89, 639, 272, xp, Accent, 2);
-    Text(r, 89, 655, std::to_wstring(g.player.hp) + L" / " + std::to_wstring(g.player.maxHp), 17, Paper, 140);
-    Text(r, 263, 655, L"무기 +" + std::to_wstring(g.player.weaponRank), 17, Secondary, 115);
-    Text(r, 42, 543, L"파편 " + std::to_wstring(g.player.shards), 18, Paper, 250);
+    Meter(r, 42, 640, 303, xp, Accent, 2);
+    Text(r, 48, 649, L"파편 " + std::to_wstring(g.player.shards), compact ? 22 : 17, Paper, 150);
+    Text(r, 224, 649, L"무기 +" + std::to_wstring(g.player.weaponRank), compact ? 22 : 17, Paper, 125);
 
-    Action(r, 1014, L"Q", L"회피", 1.f - std::clamp(g.dashCooldown / 1.1f, 0.f, 1.f), 0);
-    Action(r, 1100, L"R", g.autoFire ? L"자동" : L"수동", 1, 1);
-    Action(r, 1186, g.chapter.enabled ? L"TAB" : L"T", g.chapter.enabled ? L"기록" : L"꿈 전환", 1, 2);
-    if (g.dashCooldown > 0)
-    {
-        Text(r, 1008, 617, std::to_wstring(static_cast<int>(std::ceil(g.dashCooldown))), 19, Paper, 35);
-    }
-    Text(r, 1035, 525, g.pkMode ? L"PK 활성" : L"ESC 메뉴", 17, g.pkMode ? Danger : Secondary, 192);
+    const float dashReady = 1.f - std::clamp(g.dashCooldown / 1.1f, 0.f, 1.f);
+    Action(r, context.evade, 906, L"Q", dashReady < 1 ? std::to_wstring(static_cast<int>(std::ceil(g.dashCooldown))) + L"초" : L"회피", dashReady, Success);
+    Action(r, context.reticle, 1024, L"R", g.autoFire ? L"자동" : L"수동", 1, g.autoFire ? Success : Rule);
+    Action(r, g.chapter.enabled ? context.logbook : context.signal, 1142, g.chapter.enabled ? L"TAB" : L"T", g.chapter.enabled ? L"기록" : L"꿈 전환", 1, Accent);
+    Text(r, 1142, 608, g.pkMode ? L"PK 활성" : L"ESC 메뉴", 16, g.pkMode ? Danger : Secondary, 112);
     if (g.bossAwake && g.boss.hp > 0)
     {
         // Ends before the minimap; no overlapping boss/status panels.
-        Fade(r, 477, 26, 540, 75);
-        Seal(r, 497, 51, 9);
+        if (context.threat.texture)
+            r->Image(context.threat, 469, 15, 581, 94);
+        else
+            Fade(r, 477, 26, 540, 75);
         Text(r,
-            520,
-            34,
+            600,
+            41,
             g.chapter.enabled ? (g.chapter.recovery > 0 ? L"우편 문지기 · 반격 기회" : L"우편 문지기 · 방어 중")
                               : L"꿈의 문지기",
             22,
             Paper,
             400);
-        Meter(r, 497, 76, 472, static_cast<float>(g.boss.hp) / BossMaxHp, Danger, 5);
+        Meter(r, 586, 76, 348, static_cast<float>(g.boss.hp) / BossMaxHp, Danger, 5);
     }
     if (g.messageTime > 0)
     {
+        const float top = 24 + h;
         const float opacity = std::clamp(g.messageTime, 0.f, 1.f);
-        Fade(r, 24, 172, 425, 82, opacity * .9f);
-        r->Line({43, 181}, {43, 231}, 1, Alpha(Accent, opacity));
-        Text(r, 57, 180, Short(g.message, 40), 18, Alpha(Paper, opacity), 336);
+        if (context.radio.texture)
+            r->Image(context.radio, 17, top, 455, 144, {1, 1, 1, opacity});
+        else
+            Fade(r, 24, top + 18, 440, 112, opacity * .9f);
+        std::wstring toast = g.message;
+        if (toast.size() > 64)
+        {
+            const auto end = toast.find_last_of(L" .!?", 49);
+            if (end != std::wstring::npos)
+                toast = toast.substr(0, end) + L"…  TAB 기록";
+        }
+        Text(r, 43, top + 32, toast, compact ? 21 : 18, Alpha(Paper, opacity), 350);
     }
-    const auto chapterPrompt = g.chapter.enabled ? g.ChapterPrompt() : std::wstring{};
-    const auto* npc = chapterPrompt.empty() ? g.NearestResident(100) : nullptr;
-    const std::wstring prompt = npc ? npc->name + L" · 대화" : !chapterPrompt.empty() ? chapterPrompt : g.Prompt();
-    if (npc || prompt.rfind(L"E ", 0) == 0)
+    const auto prompt = g.Prompt();
+    const bool interact = prompt.rfind(L"E ", 0) == 0;
+    const auto* npc = g.NearestResident(130);
+    if (interact || npc)
     {
-        Fade(r, 452, 648, 445, 46, .95f);
-        Key(r, 464, 657, npc ? L"I" : L"E", 32);
-        Text(r, 510, 659, Short(npc ? prompt : prompt.substr(2), 22), 18, Paper, 340);
+        const bool both = interact && npc;
+        const float y = both ? 593.f : 644.f;
+        HudPlate(r, context.nightMailPanel, 429, y, 468, both ? 109.f : 56.f);
+        if (interact)
+        {
+            Key(r, 448, y + 13, L"E", 46);
+            Text(r, 510, y + 10, prompt.substr(3), compact ? 26 : 20, Paper, 350);
+        }
+        if (npc)
+        {
+            const float line = both ? y + 60 : y + 10;
+            Key(r, 448, line + 3, L"I", 46);
+            Text(r, 510, line, npc->name + L" · 대화", compact ? 26 : 20, Paper, 350);
+        }
     }
 
     if (context.showPostSettings)
@@ -572,13 +651,10 @@ void PanelActor::Draw(SceneContext& context) const
     if (g.panel == Panel::Briefing)
     {
         r->Rect(0, 0, 1280, 720, Background);
-        r->Ellipse(996, 320, 212, 212, Alpha(Accent, .12f));
-        r->Ellipse(1084, 263, 196, 196, Background);
-        Circle(r, 996, 320, 225, Rule);
-        r->Line({996, 50}, {996, 95}, 1, Accent);
-        r->Line({996, 545}, {996, 675}, 1, Rule);
-        Seal(r, 996, 58, 12);
-        Portrait(r, context.heroineSprite, 996, 675, 552);
+        if (context.arrival.texture)
+            r->Image(context.arrival, 0, 0, 1280, 720);
+        else
+            Portrait(r, context.heroineSprite, 996, 675, 552);
         Fade(r, 0, 0, 740, 720, .65f);
         Seal(r, 77, 75, 15);
         Text(r, 112, 61, L"첫 번째 꿈 · 몽유 마을", 19, Accent, 590);
@@ -594,7 +670,7 @@ void PanelActor::Draw(SceneContext& context) const
             20,
             Paper,
             590);
-        Text(r, 76, 589, L"WASD 이동    E 조사    Q 회피", 18, Secondary, 590);
+        Text(r, 76, 589, L"WASD 이동 · E 조사 · Q 회피\nSPACE 사격 · R 자동/수동 전환", 22, Paper, 590);
         Text(r, 76, 661, L"삶  " + std::to_wstring(g.player.id), 18, Accent, 340);
         return;
     }
@@ -609,7 +685,10 @@ void PanelActor::Draw(SceneContext& context) const
             r->Rect(0, 350.f + i * 31.f, 1280, 31, Alpha(Background, .25f + i * .06f));
         }
         Portrait(r, citizen ? context.residentSprites[3] : context.heroineSprite, 210, 720, 470);
-        Fade(r, 403, 398, 877, 178, .9f);
+        if (context.radio.texture)
+            r->Image(context.radio, 389, 351, 866, 223);
+        else
+            Fade(r, 403, 398, 877, 178, .9f);
         Seal(r, 432, 418, 10);
         std::wstring speaker = citizen ? std::wstring(StoryCitizenName) : L"남겨진 기억";
         std::wstring dialogue = g.rescued ? L"네가 남긴 빛 덕분에 오늘도 버틸 수 있어."
@@ -621,7 +700,7 @@ void PanelActor::Draw(SceneContext& context) const
             dialogue = g.EchoDialogue(echo);
         }
         Text(r, 456, 402, speaker, 24, Accent, 716);
-        Text(r, 430, 452, dialogue, 22, Paper, 742);
+        Text(r, 430, 452, dialogue, 22, Paper, 625);
         if (citizen)
         {
             Command(r, 430, 584, L"1", L"파편 2개 건네기", true, 348, g.player.shards >= 2 && !g.player.helped);
@@ -648,17 +727,19 @@ void PanelActor::Draw(SceneContext& context) const
     {
         const bool letter = g.panel == Panel::Letter, shop = g.panel == Panel::LetterShop;
         Sheet(r,
-            L"POST / 01",
+            context.console,
             letter ? L"반송된 편지"
             : shop ? L"동쪽 우편 상점"
                    : L"야간 우편 신호",
             letter ? L"전달자 오르페 · 목적지 안개 서고" : L"경로는 이번 여정 동안 유지돼요.");
         Card(r, 64, 222, 770, 285);
+        const Sprite& exhibit = letter ? context.envelope : shop ? context.postalShop : context.signal;
+        Portrait(r, exhibit, 1032, 540, shop ? 330.f : letter ? 218.f : 286.f);
         const std::wstring detail =
             letter ? g.ChapterLetter()
             : shop
-                ? L"3파편 · 체력 회복과 갈래탄.\n대시 뒤 첫 사격이 세 갈래로 퍼져요.\n낮 우편로에는 꿈짐승이 더 많아요."
-                : L"무료 · 잔향탄. 대시 뒤 첫 사격이 더 멀리 닿아요.\n야간 신호를 따르면 두 매복 지점을 피할 수 있어요.\n세 번째 신호 곁에 아직 비워지지 않은 우편함이 있어요.";
+                ? L"3파편 · 체력 완전 회복 · 추가 매복\n갈래탄은 Q 회피 뒤 첫 사격에 보조 탄 두 발이 붙어요.\n상점 장부에 편지를 맡긴 사람의 서명이 남아 있어요."
+                : L"무료 · 회복 없음 · 두 매복 우회\n잔향탄은 Q 회피 뒤 첫 사격의 사거리가 늘어나요.";
         Text(r, 92, 254, detail, 24, Paper, 700);
         Command(r,
             92,
@@ -670,11 +751,13 @@ void PanelActor::Draw(SceneContext& context) const
             true,
             420,
             !shop || g.player.shards >= 3);
+        if (shop && g.player.shards < 3)
+            Text(r, 92, 520, L"파편 부족 · 북쪽 야간 우편은 무료예요.", 22, Danger, 700);
         Text(r, 66, 660, L"1 / ENTER  선택 확정   ·   ESC  돌아가기", 18, Secondary);
         break;
     }
     case Panel::Trade:
-        Sheet(r, L"EXCHANGE", L"등가교환", L"이번 삶에 적용되는 계약");
+        Sheet(r, context.console, L"등가교환", L"이번 삶에 적용되는 계약");
         Card(r, 64, 222, 548, 318);
         Seal(r, 118, 262, 14);
         Text(r, 154, 248, L"힘의 계약", 27);
@@ -706,7 +789,7 @@ void PanelActor::Draw(SceneContext& context) const
 
     case Panel::Archive:
     {
-        Sheet(r, L"ARCHIVE", L"남겨진 기억", L"전승과 선택의 기록");
+        Sheet(r, context.archive, L"남겨진 기억", L"전승과 선택의 기록");
         Text(r, 66, 210, L"전승된 삶", 21);
         for (int i = 0; i < 4; ++i)
         {
@@ -746,6 +829,7 @@ void PanelActor::Draw(SceneContext& context) const
         Text(r, 584, 235, book ? L"사망의 책" : L"사건 기록", 24);
         if (book)
         {
+            Portrait(r, context.memoryBook, 1100, 417, 146);
             const auto& e = g.echoes[g.selectedEcho];
             const Cell cell = CellAt(e.memory.pos);
             Fact(r, 584, 282, L"사인", LetterChapter::CauseName(e.cause));
@@ -796,11 +880,14 @@ void PanelActor::Draw(SceneContext& context) const
         if (g.chapter.enabled)
         {
             Sheet(r,
-                death ? L"LAST POST" : L"DELIVERED",
+                death ? context.archive : context.arrival,
                 death ? L"사망의 책" : L"배달 완료",
                 death ? L"당신의 마지막 순간이 한 권의 책으로 남았어요."
                       : L"지워진 이름들이 서고의 장부에 다시 돌아왔어요.");
-            Portrait(r, context.heroineSprite, 1040, 623, 404, .85f);
+            if (death && context.memoryBook.texture)
+                Portrait(r, context.memoryBook, 1005, 559, 305);
+            else
+                Portrait(r, context.heroineSprite, 1040, 623, 404, .85f);
             if (death && !g.echoes.empty())
             {
                 const auto& e = g.echoes.back();
@@ -835,10 +922,13 @@ void PanelActor::Draw(SceneContext& context) const
             break;
         }
         Sheet(r,
-            death ? L"INHERITANCE" : L"COMPLETE",
+            death ? context.archive : context.arrival,
             death ? L"전승" : L"꿈의 문지기 격파",
             death ? L"당신의 마지막 순간을 기억하는 생명이 태어났다." : L"첫 번째 관문을 통과했다.");
-        Portrait(r, context.heroineSprite, 1040, 623, 404, .85f);
+        if (death && context.memoryBook.texture)
+            Portrait(r, context.memoryBook, 1005, 559, 305);
+        else
+            Portrait(r, context.heroineSprite, 1040, 623, 404, .85f);
         if (death && !g.echoes.empty())
         {
             const auto& e = g.echoes.back();
@@ -875,10 +965,13 @@ void PanelActor::Draw(SceneContext& context) const
     {
         const bool load = g.panel == Panel::ConfirmLoad;
         Sheet(r,
-            L"CONFIRM",
+            context.console,
             load ? L"저장된 세계로 돌아갈까요?" : L"이번 삶을 마칠까요?",
             load ? L"저장 이후의 진행은 마지막 저장 상태로 돌아갑니다."
                  : L"테스트용 사망입니다. 현재 행동·감정을 가진 NPC가 생성됩니다.");
+        Card(r, 64, 226, 1152, 168);
+        r->Rect(64, 226, 4, 168, load ? Accent : Danger);
+        Portrait(r, load ? context.logbook : context.memoryBook, 1110, 365, load ? 70.f : 90.f);
         Text(r,
             66,
             267,
@@ -886,14 +979,15 @@ void PanelActor::Draw(SceneContext& context) const
                  : L"장비·레벨·파편은 초기화되며 이 선택은 되돌릴 수 없어요.",
             24,
             Paper,
-            1080);
+            924);
         Command(r, 66, 445, L"ENTER", load ? L"불러오기" : L"사망 확정", true, 350);
         Command(r, 440, 445, L"ESC", L"취소", false, 300);
         break;
     }
     case Panel::Pause:
     {
-        Sheet(r, L"PAUSE", L"여행의 기록", L"일시정지");
+        const bool compact = r->ViewportWidth() <= 800;
+        Sheet(r, context.console, L"여행의 기록", L"일시정지");
         Command(r, 64, 226, L"ENTER", L"계속하기", true, 376);
         Command(r, 64, 294, L"F5", L"진행 저장", false, 376);
         Command(r, 64, 362, L"F9", L"불러오기", false, 376);
@@ -902,21 +996,21 @@ void PanelActor::Draw(SceneContext& context) const
             66,
             504,
             L"공격 " + std::to_wstring(g.player.power) + L" · 발사 " + Decimal(g.FireInterval()) + L"초",
-            18,
+            compact ? 22 : 18,
             Paper,
             365);
         Card(r, 480, 226, 736, 374);
         Text(r, 508, 246, L"조작 안내", 24);
-        const wchar_t* controls[] = {L"WASD   이동       SPACE   사격       Q   회피",
-            L"E   보급·상호작용       R   자동 사격       T   꿈 전환",
-            L"I   주민 대화       B / V   구매·판매       P   PK",
-            L"N   주민 현황       G   기억 조사       K   사망 테스트",
-            L"F6   화면 설정       F10   성능       F11   배칭 비교"};
+        const wchar_t* controls[] = {L"WASD 이동 · SPACE 사격 · Q 회피",
+            g.chapter.enabled ? L"E 조사·배달 · R 자동/수동 전환" : L"E 조사 · R 자동/수동 · T 꿈 전환",
+            g.chapter.enabled ? L"I 주민 대화 · N 주민 수첩" : L"I 대화 · B/V 구매·판매 · P PK",
+            g.chapter.enabled ? L"TAB 사망의 책·사건 기록" : L"N 주민 현황 · G 기억 조사",
+            L"F6 화면 설정"};
         for (int i = 0; i < 5; ++i)
         {
-            Text(r, 508, 294 + i * 37.f, controls[i], 18, Secondary, 680);
+            Text(r, 508, 294 + i * 37.f, controls[i], compact ? 24 : 18, Paper, 680);
         }
-        Text(r, 508, 501, L"성장 · 드랍 수집", 20);
+        Text(r, 508, 501, L"성장 · 드랍 수집", compact ? 24 : 20);
         for (int i = 0; i < 4; ++i)
         {
             const bool collected = (g.learnedDrops & (1u << i)) != 0;
@@ -924,7 +1018,7 @@ void PanelActor::Draw(SceneContext& context) const
                 508 + i * 166.f,
                 540,
                 std::wstring(collected ? L"✓ " : L"− ") + DropName(static_cast<DropKind>(i)),
-                17,
+                compact ? 22 : 17,
                 collected ? Success : Secondary,
                 163);
         }
@@ -932,11 +1026,15 @@ void PanelActor::Draw(SceneContext& context) const
             66,
             538,
             L"파편 " + std::to_wstring(g.player.shards) + L" · 꿈결 " + std::to_wstring(g.cargo),
-            18,
+            compact ? 22 : 18,
             Paper,
             398);
-        Text(r, 66, 588, L"자동 저장 없음 · F5 저장", 18, Secondary, 365);
-        Text(r, 66, 662, L"ESC 계속하기", 18, Secondary);
+        Text(r, 66, 570, g.slotStatus.empty() ? L"자동 저장 없음 · F5 저장" : g.slotStatus,
+            compact ? 23 : 18, Paper, 392);
+        Text(r, 508, 618, L"1  배경음악 " + std::to_wstring(GameAudio::Volume(GameAudio::Channel::Music))
+            + L"%     2  효과음 " + std::to_wstring(GameAudio::Volume(GameAudio::Channel::Effects)) + L"%",
+            compact ? 24 : 20, Paper, 680);
+        Text(r, 66, 662, L"ESC 계속하기", compact ? 23 : 18, Secondary);
         break;
     }
     default:
@@ -952,13 +1050,17 @@ void SocietyHUDActor::Draw(SceneContext& context) const
         return;
     }
     auto* r = context.renderer;
-    Sheet(r, L"SOCIETY", L"주민 수첩", L"가장 가까운 마을 · 실시간 갱신");
+    Sheet(r, context.archive, L"주민 수첩", L"가장 가까운 마을 · 실시간 갱신");
     const float columns[] = {80, 310, 530, 680, 810, 925, 1060};
     const float widths[] = {220, 210, 135, 110, 100, 115, 135};
     const wchar_t* labels[] = {L"주민", L"현재 목표", L"체력", L"자산", L"꿈결", L"깨달음", L"약탈 성향"};
-    for (int c = 0; c < 7; ++c)
+    const bool compact = r->ViewportWidth() <= 800;
+    const float compactColumns[] = {80, 448, 788, 1030};
+    const float compactWidths[] = {350, 322, 218, 160};
+    const int columnCount = compact ? 4 : 7;
+    for (int c = 0; c < columnCount; ++c)
     {
-        Text(r, columns[c], 201, labels[c], 17, Secondary, 170);
+        Text(r, compact ? compactColumns[c] : columns[c], 201, labels[c], compact ? 26 : 17, Secondary, 174);
     }
     int village = VillageAt(g.player.pos);
     if (village < 0)
@@ -988,16 +1090,13 @@ void SocietyHUDActor::Draw(SceneContext& context) const
     const int page = (std::min)(g.societyPage, pages - 1);
     Text(r, 940, 151, std::wstring(Villages()[village].name) + L" · " + std::to_wstring(population.size()) + L"명",
         18, Accent, 250);
-    Text(r, 66, 170, L"[ / ] 페이지 " + std::to_wstring(page + 1) + L" / " + std::to_wstring(pages)
-                        + L" · 이름 옆 숫자는 자택 주소", 16, Secondary, 800);
+    Text(r, 340, 146, L"[ / ] 페이지 " + std::to_wstring(page + 1) + L" / " + std::to_wstring(pages)
+                        + L" · 이름 옆 숫자는 자택 주소", compact ? 22 : 16, Secondary, 580);
     for (int i = 0; i < pageSize && page * pageSize + i < static_cast<int>(population.size()); ++i)
     {
         const auto& npc = *population[page * pageSize + i];
         const float y = 238 + i * 29.f;
-        if (i % 2 == 0)
-        {
-            r->Rect(64, y - 2, 1152, 29, {.075f, .09f, .12f, 1});
-        }
+        r->Rect(64, y - 2, 1152, 29, i % 2 == 0 ? Surface : Alpha(Background, .82f));
         const Color ink = npc.body.hp > 0 ? Paper : Secondary;
         const std::wstring values[] = {npc.name + L" · " + std::to_wstring(npc.homeSlot + 1),
             IntentName(npc.intent),
@@ -1006,20 +1105,22 @@ void SocietyHUDActor::Draw(SceneContext& context) const
             std::to_wstring(npc.goods),
             std::to_wstring(npc.insight),
             std::to_wstring(static_cast<int>(npc.raidWeight * 100)) + L"%"};
-        for (int c = 0; c < 7; ++c)
+        for (int c = 0; c < columnCount; ++c)
         {
-            Text(r, columns[c], y, values[c], 18, ink, widths[c]);
+            Text(r, compact ? compactColumns[c] : columns[c], y, values[c], compact ? 24 : 18, ink, compact ? compactWidths[c] : widths[c]);
         }
     }
     Text(r,
         66,
         602,
-        g.dreamEnding          ? L"꿈의 결말이 확정되었어요. 세계의 삶은 계속됩니다."
+        g.chapter.enabled ? L"주민에게 I로 우편 소문과 마을 소식을 들으세요."
+        : g.dreamEnding          ? L"꿈의 결말이 확정되었어요. 세계의 삶은 계속됩니다."
         : g.dreamEvidence == 7 ? L"분수 (350,570)에서 Z 꿈 유지 / X 떠날 권리 개방"
                                : L"기억 제단   동 (840,420)   서 (−240,420)   남 (350,1060) · G 조사",
         18,
         Accent,
         1140);
-    Text(r, 66, 662, L"N 닫기    I 대화    P PK    B 구매    V 판매", 18, Secondary, 700);
-    Text(r, 820, 662, g.pkMode ? L"PK 활성화" : L"PK 비활성화", 18, g.pkMode ? Danger : Success, 350);
+    Text(r, 66, 662, g.chapter.enabled ? L"N 닫기 · I 대화 · [ / ] 페이지" : L"N 닫기    I 대화    P PK    B 구매    V 판매", 18, Secondary, 700);
+    if (!g.chapter.enabled)
+        Text(r, 820, 662, g.pkMode ? L"PK 활성화" : L"PK 비활성화", 18, g.pkMode ? Danger : Success, 350);
 }

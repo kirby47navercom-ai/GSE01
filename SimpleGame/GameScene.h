@@ -10,6 +10,7 @@ public:
     explicit GameScene(SceneContext& context);
     void Update(float dt);
     void Sync();
+    void InputChanged() { needsSync = true; }
     void Draw();
     SceneGraph& Graph();
 
@@ -33,4 +34,5 @@ private:
     Actor* world;
     Actor* ui;
     uint64_t syncGeneration = 0;
+    bool needsSync = false;
 };

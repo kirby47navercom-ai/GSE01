@@ -40,6 +40,23 @@ void GroundActor::Draw(SceneContext& c) const
 {
     ScenePainter paint(c);
     const Vec base = WorldPosition();
+    const bool depot = VillageAt(base + Vec{320, 420}) == 0 && !c.game.dream;
+    const Color paving = depot ? Color{.75f,.81f,.88f,1} : Color{1,1,1,1};
+    if (c.renderer->Model3D("street-crossing", {base.x, 0, base.y}, {40,40,40}, 0, "", 0, paving))
+    {
+        if (IsBossPlaza(CellAt(base))) return;
+        const bool settled = VillageAt(base + Vec{320,420}) >= 0;
+        const char* wild[] = {"env-plant-01-fern","env-tree-00-broadleaf",
+            "env-resource-01-boulder","env-plant-03-shrub","env-tree-01-cypress"};
+        for (int i = 0; i < 4; ++i)
+        {
+            const Vec p = base + Vec{70.f + i * 160, 590};
+            const char* asset = settled ? (i == 1 ? "env-prop-04-bench" : "env-prop-05-planter")
+                                        : wild[(hash >> (i*6)) % 5];
+            c.renderer->Model3D(asset, {p.x,0,p.y}, {43,40,40}, settled ? 0.f : (hash >> (i*4)) % 9 * .67f);
+        }
+        return;
+    }
     paint.Ground(
         base + Vec{320, 320}, 640, 640, c.game.dream ? Color{.13f, .10f, .19f, 1} : Color{.09f, .13f, .14f, 1}, -2);
     paint.Ground(base + Vec{320, 420}, 640, 215, {.12f, .16f, .21f, 1});
@@ -64,6 +81,7 @@ void GroundActor::Draw(SceneContext& c) const
     {
         paint.GroundLine(base + Vec{0, z}, base + Vec{640, z}, 3, Stone);
     }
+    if (IsBossPlaza(CellAt(base))) return;
     for (int i = 0; i < 4; ++i)
     {
         const Vec p = base + Vec{70.f + i * 160, 590};
@@ -81,8 +99,9 @@ void BuildingActor::Draw(SceneContext& c) const
     const Vec camera = c.game.camera, player = c.game.player.pos;
     const bool occludes = World3D::SegmentHitsBox(
         {player.x, 40, player.y}, {camera.x + 220, 720, camera.y + 900}, {p.x, h * .5f, p.y}, {w, h, d});
-    const Color tint = c.game.dream ? Color{.90f, .86f, 1, 1} : Color{1, 1, 1, 1};
     const int village = VillageAt(p);
+    const Color tint = c.game.dream ? Color{.90f, .86f, 1, 1} :
+        village == 0 ? Color{.76f,.80f,.87f,1} : Color{1,1,1,1};
     const char* villageBuildings[] = {"env-building-00-reverie-inn", "env-building-00-reverie-inn",
         "env-building-03-garden-pavilion", "env-building-02-star-market", "env-building-04-echo-theater",
         "env-building-05-dawn-warehouse", "env-building-06-mist-archive"};
@@ -149,6 +168,9 @@ void CacheActor::Draw(SceneContext& c) const
 {
     const Vec p = WorldPosition();
     const Color body = taken ? Roof : Color{.14f, .25f, .27f, 1};
+    if (c.renderer->Model3D("env-prop-01-memory-cache", {p.x,0,p.y}, {42,42,42}, 0, "",
+            0, taken ? Color{.44f,.45f,.46f,1} : Color{1,1,1,1}))
+        return;
     Shape(c, Primitive::Box, p, 10, {32, 20, 23}, body);
     Shape(c, Primitive::Cylinder, p, 20, {32, 12, 23}, body);
     for (float x : {-12.f, 12.f})
@@ -166,6 +188,11 @@ void DroneActor::Draw(SceneContext& c) const
 void BossActor::Draw(SceneContext& c) const
 {
     EnemyBody(c, WorldPosition(), state, WorldPresentation::BossHeight, motion);
+    if (state.shieldFlash > 0)
+    {
+        const Vec p = WorldPosition();
+        c.renderer->ProjectRing3D(p.x, p.y, 52, 6, Cyan, 1);
+    }
 }
 
 void PlayerActor::Draw(SceneContext& c) const
@@ -193,6 +220,21 @@ void PlayerActor::Draw(SceneContext& c) const
 void TerminalActor::Draw(SceneContext& c) const
 {
     const Vec p = WorldPosition();
+    if (receiver)
+    {
+        Shape(c, Primitive::Cylinder, p, 12, {22, 24, 22}, Roof);
+        c.renderer->Beam3D({p.x, 12, p.y}, {p.x, 83, p.y}, 2.8f, Brass);
+        for (int i = 0; i < 3; ++i)
+        {
+            const float y = 50.f + 13.f * i, span = 16.f - 4.f * i;
+            c.renderer->Beam3D({p.x-span,y,p.y}, {p.x+span,y,p.y}, 2.7f, Emissive(Violet,.85f));
+        }
+        return;
+    }
+    if (c.game.chapter.enabled && Length(p - LetterChapter::Shop) < 1)
+        Shape(c, Primitive::Box, p, 65, {34, 5, 6}, Emissive(Cyan,.75f));
+    if (c.renderer->Model3D("postal-kiosk", {p.x,0,p.y}, {52,52,52}, 0))
+        return;
     Shape(c, Primitive::Cylinder, p, 4, {40, 8, 40}, Stone);
     Shape(c, Primitive::Coat, p, 26, {28, 38, 28}, Roof);
     Shape(c, Primitive::Sphere, p, 53, {24, 24, 24}, Brass);
@@ -201,6 +243,8 @@ void TerminalActor::Draw(SceneContext& c) const
 
 void CitizenActor::Draw(SceneContext& c) const
 {
+    if (c.game.chapter.enabled)
+        Shape(c, Primitive::Box, WorldPosition() + Vec{14, 1}, 32, {7, 12, 7}, Emissive(Gold,.85f));
     ScenePainter(c).Person(WorldPosition(), {.33f, .26f, .19f, 1}, motion.Phase(c.game.clock), {1, 0},
         false, false, nullptr, CharacterClip::Idle, -1);
 }
@@ -235,6 +279,10 @@ void ResidentActor::Draw(SceneContext& c) const
 void DropActor::Draw(SceneContext& c) const
 {
     const float bob = std::sin(c.game.clock * 3 + WorldPosition().x) * 2;
+    const char* models[] = {"pickup-soul","pickup-weapon","pickup-heal","pickup-magnet"};
+    const Vec p = WorldPosition();
+    if (c.renderer->Model3D(models[static_cast<size_t>(state.kind)], {p.x,2+bob,p.y}, {34,34,34}, .16f))
+        return;
     Shape(c,
         state.kind == DropKind::Soul ? Primitive::Coat : Primitive::Box,
         WorldPosition(),
@@ -246,7 +294,10 @@ void DropActor::Draw(SceneContext& c) const
 
 void ProjectileActor::Draw(SceneContext& c) const
 {
-    ScenePainter(c).GroundLine(WorldPosition() - direction * 13, WorldPosition(), 3, Emissive(Cyan, .3f), 28);
+    const Vec p = WorldPosition();
+    const Vec tail = p - direction * 16;
+    c.renderer->Beam3D({tail.x,28,tail.y}, {p.x,28,p.y}, 1.3f, {.91f,.64f,.25f,.8f,.65f});
+    Shape(c, Primitive::Sphere, p, 28, {2.3f,2.3f,2.3f}, {1,.85f,.54f,1,.85f});
 }
 
 void RingActor::Draw(SceneContext& c) const
@@ -256,6 +307,12 @@ void RingActor::Draw(SceneContext& c) const
 
 void TelegraphActor::Draw(SceneContext& c) const
 {
+    if (c.renderer->InWorld3D())
+    {
+        const Vec p = WorldPosition();
+        c.renderer->ProjectRing3D(p.x,p.y,radius,2,Red,progress);
+        return;
+    }
     Shape(c, Primitive::Cylinder, WorldPosition(), .4f, {radius * 2, .3f, radius * 2}, {.8f, .15f, .18f, .14f});
     ScenePainter(c).Ring(WorldPosition(), radius, Red, 2);
     ScenePainter(c).Ring(WorldPosition(), radius * progress, Gold, 1);
@@ -268,6 +325,11 @@ void SecretActor::Draw(SceneContext& c) const
     {
         return;
     }
+    if (!mailbox && c.renderer->Model3D("env-resource-03-dream-crystal", {p.x,12,p.y}, {27,27,27}, c.game.clock*.2f))
+    {
+        ScenePainter(c).Ring(p, 24, Alpha(Gold,.4f));
+        return;
+    }
     Shape(c, Primitive::Coat, WorldPosition(), 35, {12, 28, 12}, Brass, c.game.clock * .3f);
     ScenePainter(c).Ring(WorldPosition(), 24, Alpha(Gold, .4f));
 }
@@ -277,7 +339,7 @@ void RainActor::Draw(SceneContext& c) const
     if (!c.game.dream)
     {
         const Vec p = WorldPosition();
-        const float y = 35 + std::fmod(std::fmod(c.game.clock * 95 + p.x, 150.f) + 150.f, 150.f);
+        const float y = 154 - std::fmod(std::fmod(c.game.clock * 155 + p.x, 150.f) + 150.f, 150.f);
         c.renderer->Beam3D({p.x, y, p.y}, {p.x - 2, y - 11, p.y}, .6f, {.25f, .45f, .55f, .18f});
         return;
     }
@@ -294,17 +356,27 @@ void DreamLandmarkActor::Draw(SceneContext& c) const
     const Vec p = WorldPosition();
     if (kind == 0)
     {
-        Shape(c, Primitive::Cylinder, p, 3, {116, 6, 116}, Stone);
-        Shape(c, Primitive::Cylinder, p, 9, {102, 6, 102}, Brass);
-        Shape(c, Primitive::Cylinder, p, 12, {92, 2, 92}, {.19f, .36f, .43f, .85f});
-        Shape(c, Primitive::Coat, p, 30, {18, 36, 18}, Stone);
-        Shape(c, Primitive::Cylinder, p, 49, {55, 6, 55}, Brass);
-        Shape(c, Primitive::Sphere, p, 62, {20, 24, 20}, Stone);
+        if (!c.renderer->Model3D("env-prop-00-contract-fountain", {p.x,0,p.y}, {65,55,65}, 0))
+        {
+            Shape(c, Primitive::Cylinder, p, 3, {116, 6, 116}, Stone);
+            Shape(c, Primitive::Cylinder, p, 9, {102, 6, 102}, Brass);
+            Shape(c, Primitive::Cylinder, p, 12, {92, 2, 92}, {.19f, .36f, .43f, .85f});
+            Shape(c, Primitive::Coat, p, 30, {18, 36, 18}, Stone);
+            Shape(c, Primitive::Cylinder, p, 49, {55, 6, 55}, Brass);
+            Shape(c, Primitive::Sphere, p, 62, {20, 24, 20}, Stone);
+        }
         for (int i = 0; i < 8; ++i)
         {
             const float a = i * .785398f;
-            c.renderer->Beam3D(
-                {p.x, 49, p.y}, {p.x + std::cos(a) * 36, 13, p.y + std::sin(a) * 36}, 1.2f, {.35f, .60f, .65f, .65f});
+            World3D::V3 last{p.x,62,p.y};
+            for (int piece = 1; piece <= 4; ++piece)
+            {
+                const float t = piece * .25f;
+                const World3D::V3 next{p.x + std::cos(a)*40*t, 62 + 18*t - 65*t*t,
+                    p.y + std::sin(a)*40*t};
+                c.renderer->Beam3D(last,next,1.05f-.23f*t,{.46f,.66f,.70f,.54f});
+                last = next;
+            }
         }
         if (c.game.dream)
         {
@@ -330,6 +402,8 @@ void DreamLandmarkActor::Draw(SceneContext& c) const
     }
     else
     {
+        if (c.renderer->Model3D("env-prop-02-memory-altar", {p.x,0,p.y}, {52,60,52}, 0))
+            return;
         Shape(c, Primitive::Cylinder, p, 4, {50, 8, 50}, Stone);
         Shape(c, Primitive::Coat, p, 30, {24, 48, 24}, Roof);
         Shape(c, Primitive::Sphere, p, 57, {22, 22, 22}, Brass);

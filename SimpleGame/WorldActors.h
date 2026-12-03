@@ -76,6 +76,7 @@ class TerminalActor : public Actor
 {
 public:
     using Actor::Actor;
+    bool receiver = false;
     void Draw(SceneContext& context) const override;
 };
 

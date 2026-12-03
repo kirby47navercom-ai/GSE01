@@ -24,6 +24,7 @@ namespace Assets
         V3 emission{};
         int image = -1;
         float alphaCutoff = 0;
+        float roughness = .75f, metallic = 0;
         bool blend = false;
     };
 
@@ -32,6 +33,7 @@ namespace Assets
         std::string name;
         int material = 0;
         std::vector<Vertex> vertices;
+        std::vector<unsigned int> indices;
     };
 
     struct Node

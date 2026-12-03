@@ -238,8 +238,10 @@ void Game::UpdateProjectiles(float dt)
             projectile.remaining = 0;
             if (target)
             {
-                player.hits = (std::min)(1000000, player.hits + 1);
+                const int previousHp = target->hp;
                 Hit(*target, projectile.damage);
+                if (target->hp < previousHp)
+                    player.hits = (std::min)(1000000, player.hits + 1);
                 if (panel != Panel::None)
                 {
                     projectiles.clear();
@@ -340,17 +342,18 @@ void Game::CheckLevelOne()
         boss.hp = BossMaxHp;
         boss.cooldown = 2;
         bossAwake = true;
-        Notice(L"보스 활성화 / 동쪽 구역 (1,0)의 꿈의 문지기. 붉은 공격 예고를 Q로 피해!");
+        Notice(Objective() + L" · 붉은 공격 예고를 Q로 피하세요.");
     }
 }
 
 void Game::UpdateBoss(float dt)
 {
-    if (!bossAwake || levelOneComplete || Length(boss.pos - player.pos) > 1000)
+    if (!BossInRange())
     {
         return;
     }
     boss.flash = (std::max)(0.f, boss.flash - dt);
+    boss.shieldFlash = (std::max)(0.f, boss.shieldFlash - dt);
     boss.cooldown = (std::max)(0.f, boss.cooldown - dt);
     if (InTown(player.pos))
     {
@@ -367,7 +370,7 @@ void Game::UpdateBoss(float dt)
             {
                 chapter.recovery = boss.cooldown;
             }
-            if (Length(player.pos - boss.aim) < 125 && invulnerable <= 0)
+            if (Length(player.pos - boss.aim) < BossWaveRadius && invulnerable <= 0)
             {
                 player.hp = (std::max)(0, player.hp - 32);
                 invulnerable = .7f;

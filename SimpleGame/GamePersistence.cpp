@@ -126,7 +126,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE " << (chapter.enabled ? 6 : 5) << '\n'
+    out << "PROJECT13_SAVE " << (chapter.enabled ? 8 : 5) << '\n'
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -193,6 +193,12 @@ bool Game::Save(const std::filesystem::path& file) const
             out << static_cast<int>(echo.cause) << ' ' << static_cast<int>(echo.rune) << ' '
                 << static_cast<int>(echo.route) << '\n';
         }
+        out << "SENTINEL " << boss.aim.x << ' ' << boss.aim.y << ' ' << (std::max)(0.f, boss.windup)
+            << ' ' << boss.cooldown << ' ' << chapter.recovery << ' ' << invulnerable << ' '
+            << dash << ' ' << dashCooldown << ' ' << dashDirection.x << ' ' << dashDirection.y << '\n';
+        out << "BRIEFING " << (chapter.stage == LetterChapter::Stage::Letter &&
+            (panel == Panel::Briefing || (panel == Panel::ConfirmLoad && beforeLoad == Panel::Briefing)))
+            << '\n';
     }
     out << "END\n";
     out.flush();
@@ -222,7 +228,7 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 6))
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 8))
         {
             return false;
         }
@@ -293,7 +299,7 @@ bool Game::Load(const std::filesystem::path& file)
         }
         if (!next.chunks.count({0, 0}) || !(in >> count) || count > LetterChapter::ArchiveLimit
             || (version < 6 && next.player.id != static_cast<int>(count) + 1)
-            || (version == 6 && next.player.id < static_cast<int>(count) + 1))
+            || (version >= 6 && next.player.id < static_cast<int>(count) + 1))
         {
             return false;
         }
@@ -303,7 +309,7 @@ bool Game::Load(const std::filesystem::path& file)
             int role = 0;
             if (!ReadLife(in, e.memory)
                 || e.memory.id
-                       != (version == 6 ? next.player.id - static_cast<int>(count - i) : static_cast<int>(i) + 1)
+                       != (version >= 6 ? next.player.id - static_cast<int>(count - i) : static_cast<int>(i) + 1)
                 || !(in >> e.pos.x >> e.pos.y >> e.origin.x >> e.origin.y >> role >> e.talks >> e.met)
                 || !ValidVec(e.pos) || !ValidVec(e.origin)
                 || (version >= 5 && (next.Blocked(e.pos) || next.Blocked(e.origin))) || role < 0 || role > 2
@@ -446,7 +452,7 @@ bool Game::Load(const std::filesystem::path& file)
             }
         }
         bool showDeath = false;
-        if (version == 6)
+        if (version >= 6)
         {
             using namespace LetterChapter;
             int stage = 0, route = 0, rune = 0;
@@ -490,6 +496,25 @@ bool Game::Load(const std::filesystem::path& file)
                 echo.route = static_cast<Route>(route);
             }
         }
+        next.invulnerable = 2;
+        next.boss.cooldown = 2;
+        if (version >= 7)
+        {
+            auto& b = next.boss;
+            const auto timer = [](float value, float limit) { return std::isfinite(value) && value >= 0 && value <= limit; };
+            if (!(in >> magic >> b.aim.x >> b.aim.y >> b.windup >> b.cooldown >> next.chapter.recovery
+                    >> next.invulnerable >> next.dash >> next.dashCooldown >> next.dashDirection.x >> next.dashDirection.y)
+                || magic != "SENTINEL" || !ValidVec(b.aim) || !ValidVec(next.dashDirection)
+                || Length(next.dashDirection) > 1.01f || !timer(b.windup, 1.1f) || !timer(b.cooldown, 2)
+                || !timer(next.chapter.recovery, 2) || !timer(next.invulnerable, 2)
+                || !timer(next.dash, .18f) || !timer(next.dashCooldown, 1.1f))
+                return false;
+        }
+        // Earlier slots recorded the letter stage only. Resume those runs in the world.
+        bool showBriefing = false;
+        if (version >= 8 && (!(in >> magic >> showBriefing) || magic != "BRIEFING"
+                || (showBriefing && (showDeath || next.chapter.stage != LetterChapter::Stage::Letter))))
+            return false;
         if (!(in >> magic) || magic != "END")
         {
             return false;
@@ -567,14 +592,12 @@ bool Game::Load(const std::filesystem::path& file)
             {
                 next.panel = Panel::LevelComplete;
             }
-            else if (next.chapter.stage == LetterChapter::Stage::Letter)
+            else if (showBriefing)
             {
                 next.panel = Panel::Briefing;
             }
         }
         next.savePath = savePath;
-        next.invulnerable = 2;
-        next.boss.cooldown = 2;
         next.Nearby();
         next.WorldEvent(L"세계 저장 불러오기 / 사건 기록은 새 구간부터 수집", IncidentKind::Story);
         next.Notice(

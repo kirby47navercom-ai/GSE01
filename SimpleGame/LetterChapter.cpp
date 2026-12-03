@@ -109,7 +109,7 @@ std::wstring Game::ChapterObjective() const
     case Stage::Route:
         return L"동쪽 상점 / 북쪽 우편 신호";
     case Stage::Road:
-        return bossAwake ? L"붉은 파동을 피하고 반격" : L"북쪽 안개 서고로 이동";
+        return bossAwake ? L"붉은 파동을 피하고 반격" : L"북쪽 길의 우편 문지기 찾기";
     case Stage::Delivery:
         return L"서고에 편지 전달";
     default:
@@ -199,7 +199,7 @@ bool Game::ChooseChapter(int choice)
     case Panel::Letter:
         chapter.stage = Stage::Route;
         player.shards = (std::min)(1000000, player.shards + 3);
-        Notice(L"편지와 우편 수당 3파편 획득. 동쪽 상점 또는 북쪽 신호를 고르세요.");
+        Notice(L"우편 수당 +3파편. 두 경로 중 한 장소에서 E로 확정하세요.");
         break;
     case Panel::LetterShop:
         if (player.shards < 3)
@@ -225,13 +225,15 @@ bool Game::ChooseChapter(int choice)
                 early->second.enemies[1].hp = 0;
             }
         }
-        Notice(L"갈래탄 획득 / Q 대시 직후 첫 발에 보조 탄 두 발. 북쪽으로 출발하세요.");
+        Notice(L"상점 장부의 발신인 서명은 문지기예요. 유리새벽 마을에 소인을 읽는 주민이 있대요.");
+        Notice(L"갈래탄 획득 / Q 대시 직후 첫 발에 보조 탄 두 발.");
         break;
     case Panel::LetterSignal:
         chapter.route = Route::Night;
         chapter.rune = Rune::Return;
         chapter.stage = Stage::Road;
-        Notice(L"잔향탄 획득 / 대시 뒤 첫 발은 더 멀리 닿아요. 세 번째 신호 뒤 녹슨 우편함을 기억하세요.");
+        Notice(L"야간 수신 기록에 다음 계승자의 이름이 있어요. 유리새벽 주민이 숨은 우편함을 안대요.");
+        Notice(L"잔향탄 획득 / 대시 뒤 첫 발은 더 멀리 닿아요.");
         break;
     default:
         return false;
@@ -248,7 +250,7 @@ void Game::UpdateChapter(float dt)
     {
         return;
     }
-    if (chapter.heardSignals < 3 && Length(player.pos - Relays[chapter.heardSignals]) <= 160)
+    if (!chapter.hiddenMail && chapter.heardSignals < 3 && Length(player.pos - Relays[chapter.heardSignals]) <= 160)
     {
         ++chapter.heardSignals;
         Notice(chapter.heardSignals == 3 && chapter.postboxClue

@@ -79,6 +79,8 @@ namespace Assets
             parsed(LoadModelCatalog(directory, catalog, error));
             require(catalog.residents.size() >= 350 && catalog.files.count("npc"),
                 "350 stable NPC identities and common rig");
+            for (const auto* id : {"street-crossing","postal-kiosk","pickup-soul","pickup-weapon","pickup-heal","pickup-magnet"})
+                require(catalog.files.count(id) == 1, "world fixtures and drops are shipped in the catalog");
             require(
                 catalog.partAssets.at(catalog.residents.at(1).parts[0]) == "npc", "modular parts share one NPC asset");
             require(catalog.residents.at(1).colors.count("mat-skin") && !catalog.orphe.parts[0].empty()
@@ -90,6 +92,9 @@ namespace Assets
                 Model model;
                 parsed(LoadGlb(entry.second.file, model, error));
                 require(!model.parts.empty() && model.high.y > model.low.y, "asset bind bounds in original metres");
+                for (const auto& part : model.parts)
+                    require(part.indices.size() % 3 == 0 && std::all_of(part.indices.begin(), part.indices.end(),
+                        [&](unsigned int i) { return i < part.vertices.size(); }), "valid uploaded triangle indices");
                 if (!model.clips.empty())
                 {
                     parsed(BakePoses(model, entry.second.fps, atlas, error));

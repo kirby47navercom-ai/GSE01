@@ -98,7 +98,8 @@ int RunFarmingTests()
         {
             Game map(seed * 7919u);
             require(ConnectedField(map), "all sampled free space connects across 3x3 chunks");
-            require(!map.Blocked(map.player.pos) && !map.Blocked(BossSpawn), "safe player and boss spawn");
+            require(!map.Blocked(map.player.pos) && !map.InTown(BossSpawn - Vec{420, 0})
+                    && map.ClearPath({350, 420}, BossSpawn), "continuous east avenue to a hostile arena");
             for (const Cell cell : map.active)
             {
                 const Vec base{cell.first * ChunkSize, cell.second * ChunkSize};
@@ -320,7 +321,8 @@ int RunFarmingTests()
         Game restored;
         require(restored.Load(file) && restored.seed == loot.seed && restored.player.weaponRank == 1
                     && restored.player.experience == loot.player.experience && restored.learnedDrops == 15
-                    && restored.bossAwake && restored.boss.hp == 180 && restored.magnetTime == loot.magnetTime
+                    && restored.bossAwake && restored.boss.hp == 180 && Length(restored.boss.pos - BossSpawn) == 0
+                    && restored.magnetTime == loot.magnetTime
                     && restored.chunks.at({0, 0}).drops.size() == 1,
             "growth loot magnet boss and seed round trip");
         require(boss.Save(file) && restored.Load(file) && restored.levelOneComplete && !restored.bossAwake

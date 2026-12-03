@@ -81,19 +81,37 @@ int RunSelfTests()
         game.Die();
         require(game.echoes.size() == 2 && game.echoes[1].role == Role::Hunter, "combat role");
         game.panel = Panel::None;
-        game.player.pos = {960, 390};
+        game.player.pos = BossSpawn;
         game.Nearby();
+        for (Cell cell : game.active)
+        {
+            for (Enemy& other : game.chunks.at(cell).enemies)
+            {
+                other.hp = 0;
+                other.respawn = 18;
+            }
+        }
+        auto& enemy = game.chunks.at(CellAt(BossSpawn)).enemies[0];
+        enemy = {};
+        enemy.pos = game.player.pos + Vec{180, 0};
+        require(!game.InTown(game.player.pos) && game.AimTarget() == &enemy, "visible living ranged fixture");
+        game.autoFire = false;
         game.player.facing = {1, 0};
         game.keys[' '] = true;
         game.Update(1.f / 60);
-        for (int i = 0; i < 30; ++i)
+        require(game.projectiles.size() == 1 && enemy.hp == 60 && game.player.hits == 0, "shot leaves barrel");
+        const float firstX = game.projectiles.front().pos.x;
+        game.keys[' '] = false;
+        game.Update(1.f / 60);
+        require(game.projectiles.size() == 1 && game.projectiles.front().pos.x > firstX, "shot travels");
+        for (int i = 0; i < 20; ++i)
         {
             game.Update(1.f / 60);
         }
-        require(game.player.hits > 0, "ranged attack has actual target damage after travel");
+        require(enemy.hp == 60 - game.player.power && game.player.hits == 1 && game.projectiles.empty(),
+            "actual damage records one hit");
         game.ClearInput();
         game.player.hp = 1;
-        auto& enemy = game.chunks.at({1, 0}).enemies[0];
         enemy.hp = 60;
         enemy.windup = .001f;
         enemy.aim = game.player.pos;

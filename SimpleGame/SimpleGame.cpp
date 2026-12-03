@@ -7,6 +7,7 @@ This program is distributed WITHOUT ANY WARRANTY.
 #include "Renderer.h"
 #include "Game.h"
 #include "GameScene.h"
+#include "GameAudio.h"
 #include "Monitoring.h"
 #include "GltfAsset.h"
 #include "WindowInput.h"
@@ -20,6 +21,7 @@ This program is distributed WITHOUT ANY WARRANTY.
 #include <iostream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <windows.h>
 #include <mmsystem.h>
 #include <shellapi.h>
@@ -39,7 +41,7 @@ namespace
     std::ofstream societyLog;
     Monitoring monitoring;
     float lastSocietyLog = -1;
-    bool consoleFrameLog = true;
+    bool consoleFrameLog = false;
     double previousLogMs = 0;
     uint64_t frameNumber = 0;
     double lastFrameMs = 0, lastDrawMs = 0;
@@ -227,7 +229,8 @@ namespace
                        << std::chrono::duration<double, std::milli>(swapStart - start).count() << ','
                        << std::chrono::duration<double, std::milli>(drawEnd - swapStart).count() << ','
                        << (game.chapter.enabled ? static_cast<int>(game.chapter.stage) : -1) << ','
-                       << static_cast<int>(game.chapter.route) << '\n';
+                       << static_cast<int>(game.chapter.route) << ',' << game.residentQueries << ','
+                       << game.residentCandidates << '\n';
             if (frameNumber % 120 == 0)
             {
                 profileLog.flush();
@@ -259,6 +262,7 @@ namespace
         while (accumulator >= 1.0 / 60)
         {
             scene->Update(1.f / 60);
+            GameAudio::Update(game, focused);
             accumulator -= 1.0 / 60;
             ++lastSteps;
         }
@@ -277,6 +281,11 @@ namespace
 
     void KeyDown(unsigned char key)
     {
+        if (game.panel == Panel::Pause && (key == '1' || key == '2'))
+        {
+            GameAudio::CycleVolume(key == '1' ? GameAudio::Channel::Music : GameAudio::Channel::Effects);
+            return;
+        }
         if (renderer && !game.showSociety && (key == '[' || key == ']'))
         {
             renderer->post.exposure = std::clamp(renderer->post.exposure + (key == ']' ? .1f : -.1f), .25f, 3.f);
@@ -284,6 +293,8 @@ namespace
             return;
         }
         game.Press(key);
+        GameAudio::Update(game, glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
+        if (scene) scene->InputChanged();
     }
 
     void Special(int key)
@@ -319,6 +330,7 @@ namespace
             if (key == GLFW_KEY_F10)
             {
                 sceneContext.showDebugStats = !sceneContext.showDebugStats;
+                if (scene) scene->InputChanged();
             }
             if (key == GLFW_KEY_F11)
             {
@@ -328,6 +340,7 @@ namespace
             if (key == GLFW_KEY_F12)
             {
                 consoleFrameLog = !consoleFrameLog;
+                if (consoleFrameLog && logConsole == INVALID_HANDLE_VALUE) OpenLogConsole();
                 WriteLog(consoleFrameLog ? L"[Profile] console frames ON\r\n"
                                          : L"[Profile] console frames OFF; file logging continues\r\n");
             }
@@ -338,12 +351,12 @@ namespace
         }
         if (key == GLFW_KEY_F5)
         {
-            game.Notice(game.Save(game.savePath) ? L"세계·유산·대화 기록 저장 완료"
-                                                 : L"저장 실패 / 저장 경로와 디스크 공간을 확인하세요.");
+            game.RequestSave();
         }
         if (key == GLFW_KEY_F9)
         {
             game.RequestLoad();
+            if (scene) scene->InputChanged();
         }
     }
 
@@ -411,9 +424,29 @@ namespace
         WriteLog(L"[GLFW] Window/context error " + std::to_wstring(code) + L"; see stderr.\r\n");
     }
 
+using FrameClock = std::chrono::steady_clock;
+    FrameClock::time_point NextFrame(FrameClock::time_point previous, FrameClock::time_point start, bool active)
+    {
+        // Carry scheduler overshoot forward. Drop missed deadlines after a stall.
+        const auto period = active ? std::chrono::milliseconds(6) : std::chrono::milliseconds(8);
+        return start - previous >= period ? start + period : previous + period;
+    }
+
+    void WaitForFrame(FrameClock::time_point deadline)
+    {
+        const double wait = std::chrono::duration<double>(deadline - FrameClock::now()).count();
+        if (wait > 0)
+            glfwWaitEventsTimeout((std::max)(.001, wait));
+        else
+            glfwPollEvents();
+    }
+
+    #include "HiddenPlaytest.inl"
+
     void Close()
     {
         closing = true;
+        GameAudio::Close();
         scene.reset();
         sceneContext.renderer = nullptr;
         // Release GPU resources while the window's context still exists.
@@ -511,19 +544,20 @@ int main(int argc, char** argv)
     }
     const bool bloomSelfTest = argc > 1 && std::string(argv[1]) == "--bloom-self-test";
     const bool meshSelfTest = argc > 1 && std::string(argv[1]) == "--mesh-self-test";
+    const bool pacedTest = argc > 1 && std::string_view(argv[1]) == "--paced-playtest";
+    const bool hiddenTest = pacedTest || (argc > 1 && std::string_view(argv[1]) == "--hidden-playtest");
     WindowOptions options;
-    if (!ParseWindowOptions(argc, argv, options))
+    if (!ParseWindowOptions(argc - (hiddenTest ? 1 : 0), argv + (hiddenTest ? 1 : 0), options))
     {
-        std::fprintf(stderr, "Usage: SimpleGame [--sandbox] [--seed uint32] [--swap-interval 0|1]\n");
+        std::fprintf(stderr, "Usage: SimpleGame [--performance] [--monitor] [--profile] [--frame-log] [--sandbox] [--seed uint32] [--swap-interval 0|1]\n");
         return 1;
     }
     // Keep self-test stdout available for command-line redirection and automation.
-    if (!bloomSelfTest && !meshSelfTest)
-    {
-        OpenLogConsole();
-    }
+
     const auto now = static_cast<uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
     game = Game(options.seed.value_or(static_cast<uint32_t>(now ^ (now >> 32))));
+    if (options.frameLog && !hiddenTest)
+        consoleFrameLog = OpenLogConsole();
     if (!options.sandbox && !bloomSelfTest && !meshSelfTest)
     {
         game.StartLetterChapter();
@@ -538,6 +572,22 @@ int main(int argc, char** argv)
     const auto directory = std::filesystem::path(executable).parent_path();
     game.savePath = directory / L"Saves" / (game.chapter.enabled ? L"letter-chapter-v6.txt" : L"dream-world-v3.txt");
 
+    std::filesystem::path qaDirectory;
+    if (hiddenTest)
+    {
+        qaDirectory = std::filesystem::temp_directory_path() / ("nightmail-playtest-" + std::to_string(now));
+        std::filesystem::create_directories(qaDirectory);
+        game.savePath = qaDirectory / "test-slot.txt";
+        std::cout << "Playtest: " << qaDirectory.u8string() << std::endl;
+        if (options.frameLog)
+        {
+            // The test launcher owns a private hidden console. Never attach to another process.
+            logConsole = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_EXISTING, 0, nullptr);
+            if (logConsole == INVALID_HANDLE_VALUE) return 1;
+            consoleFrameLog = true;
+        }
+    }
     glfwSetErrorCallback(WindowError);
     if (!glfwInit())
     {
@@ -560,6 +610,12 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_SAMPLES, 0);
     // Avoid changing the render target/viewport contract to logical (DPI-scaled) pixels.
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_FALSE);
+    if (hiddenTest)
+    {
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
+        glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+    }
     window = glfwCreateWindow(1280, 720, "PROJECT 13 | Reverie Village | Dream World", nullptr, nullptr);
     if (!window)
     {
@@ -582,9 +638,11 @@ int main(int argc, char** argv)
     }
     WriteLog(L"[Startup] Initialize renderer.\r\n");
     renderer = std::make_unique<Renderer>(directory / L"Shaders");
+    renderer->performanceMode = options.performanceMode;
+    if (options.performanceMode) renderer->post.enabled = false;
     if (!renderer->IsInitialized() || !renderer->Is3DReady())
     {
-        MessageBoxW(nullptr,
+        if (!hiddenTest) MessageBoxW(nullptr,
             L"렌더러 초기화 실패. 실행 파일 옆 Shaders 및 Assets/Models 리소스와 콘솔의 실패 경로를 확인해주세요.",
             L"PROJECT 13",
             MB_OK | MB_ICONERROR);
@@ -599,42 +657,65 @@ int main(int argc, char** argv)
         Close();
         return passed ? 0 : 1;
     }
-    const auto logDirectory = directory / L"Logs";
+    const auto logDirectory = hiddenTest ? qaDirectory : directory / L"Logs";
     std::error_code logError;
-    std::filesystem::create_directories(logDirectory, logError);
+    if (options.monitor || options.profile)
+        std::filesystem::create_directories(logDirectory, logError);
     const auto sessionName = L"render-" + std::to_wstring(now) + L"-" + std::to_wstring(GetCurrentProcessId());
     const auto profilePath = logDirectory / (sessionName + L".csv");
-    profileLog.open(profilePath);
-    societyLog.open(logDirectory / (sessionName + L"-society.csv"));
-    monitoring.Open(logDirectory, sessionName);
-    WriteLog(L"[Monitor] JSON snapshot: " + (logDirectory / L"monitor-state.json").wstring() + L"\r\n");
-    societyLog.imbue(std::locale::classic());
-    societyLog
-        << "frame,world_seconds,npc_id,job,intent,x,y,hp,max_hp,wealth,goods,insight,raid_weight,hostility,ending,event_count\n";
-    if (!societyLog)
+    if (options.profile || options.monitor) profileLog.open(profilePath);
+    if (options.monitor)
     {
-        WriteLog(L"[Society] Cannot create NPC snapshot log.\r\n");
+        societyLog.open(logDirectory / (sessionName + L"-society.csv"));
+        monitoring.Open(logDirectory, sessionName);
+        WriteLog(L"[Monitor] JSON snapshot: " + (logDirectory / L"monitor-state.json").wstring() + L"\r\n");
+        societyLog.imbue(std::locale::classic());
+        societyLog
+            << "frame,world_seconds,npc_id,job,intent,x,y,hp,max_hp,wealth,goods,insight,raid_weight,hostility,ending,event_count\n";
+        if (!societyLog)
+        {
+            WriteLog(L"[Society] Cannot create NPC snapshot log.\r\n");
+        }
     }
-    profileLog.imbue(std::locale::classic());
-    profileLog << std::fixed << std::setprecision(4);
-    profileLog
-        << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow,update_ms,monitor_ms,update_steps,submit_ms,swap_ms,chapter_stage,chapter_route\n";
-    std::ofstream metadata(logDirectory / (sessionName + L".txt"));
-    metadata << "schema=3\nimplementation=world3d-instanced-v1\nbuild=" << __DATE__ << ' ' << __TIME__
-             << "\nwindow_backend=GLFW\nglfw_version=" << glfwGetVersionString()
-             << "\nswap_interval=" << options.swapInterval << "\nframe_poll_ms=8\nfixed_step_hz=60\nseed=" << game.seed
-             << "\ntimer_period_1ms=" << highResolutionTimer << "\nmesh_cache=" << renderer->meshCacheStatus
-             << "\nstartup_mesh_creates=" << renderer->Stats().meshCreates << "\nGL_VENDOR=" << glGetString(GL_VENDOR)
-             << "\nGL_RENDERER=" << glGetString(GL_RENDERER) << "\nGL_VERSION=" << glGetString(GL_VERSION) << "\n";
-    metadata.flush();
-    profileLog.flush();
-    WriteLog(profileLog && metadata
-                 ? L"[Profile] CSV: " + profilePath.wstring() + L"\r\n"
-                 : L"[Profile] Cannot create profiling files. Check Logs directory permissions.\r\n");
+    if (profileLog.is_open())
+    {
+        profileLog.imbue(std::locale::classic());
+        profileLog << std::fixed << std::setprecision(4);
+        profileLog
+            << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow,update_ms,monitor_ms,update_steps,submit_ms,swap_ms,chapter_stage,chapter_route,resident_queries_last_step,resident_candidates_last_step\n";
+        std::ofstream metadata(logDirectory / (sessionName + L".txt"));
+        metadata << "schema=4\nimplementation=world3d-instanced-v1\nbuild=" << __DATE__ << ' ' << __TIME__
+                 << "\nwindow_backend=GLFW\nglfw_version=" << glfwGetVersionString()
+                 << "\nswap_interval=" << options.swapInterval << "\nperformance_mode=" << options.performanceMode << "\ntarget_fps=120\nframe_poll_ms=" << (hiddenTest && !pacedTest ? 0 : 6) << "\nfixed_step_hz=60\nseed=" << game.seed
+                 << "\ntimer_period_1ms=" << highResolutionTimer << "\nmesh_cache=" << renderer->meshCacheStatus
+                 << "\nstartup_mesh_creates=" << renderer->Stats().meshCreates << "\nGL_VENDOR=" << glGetString(GL_VENDOR)
+                 << "\nGL_RENDERER=" << glGetString(GL_RENDERER) << "\nGL_VERSION=" << glGetString(GL_VERSION) << "\n";
+        metadata.flush();
+        profileLog.flush();
+        WriteLog(profileLog && metadata
+                     ? L"[Profile] CSV: " + profilePath.wstring() + L"\r\n"
+                     : L"[Profile] Cannot create profiling files. Check Logs directory permissions.\r\n");
+    }
     WriteLog(
         L"[MeshCache] " + std::wstring(renderer->meshCacheStatus.begin(), renderer->meshCacheStatus.end()) + L"\r\n");
     WriteLog(L"[Startup] Load character art.\r\n");
     sceneContext.heroineSprite = renderer->LoadSprite(directory / L"Assets" / L"heroine.png");
+    sceneContext.nightMailPanel = renderer->LoadSprite(directory / L"Assets" / L"night-mail-panel.png");
+    const auto ui = directory / L"Assets" / L"UI";
+    sceneContext.arrival = renderer->LoadSprite(ui / L"arrival.png");
+    sceneContext.archive = renderer->LoadSprite(ui / L"archive.png");
+    sceneContext.console = renderer->LoadSprite(ui / L"console.png");
+    sceneContext.signal = renderer->LoadSprite(ui / L"signal.png");
+    sceneContext.envelope = renderer->LoadSprite(ui / L"envelope.png");
+    sceneContext.evade = renderer->LoadSprite(ui / L"evade.png");
+    sceneContext.reticle = renderer->LoadSprite(ui / L"reticle.png");
+    sceneContext.logbook = renderer->LoadSprite(ui / L"logbook.png");
+    sceneContext.radar = renderer->LoadSprite(ui / L"radar.png");
+    sceneContext.vitals = renderer->LoadSprite(ui / L"vitals.png");
+    sceneContext.threat = renderer->LoadSprite(ui / L"threat.png");
+    sceneContext.radio = renderer->LoadSprite(ui / L"radio.png");
+    sceneContext.postalShop = renderer->LoadSprite(ui / L"shop.png");
+    sceneContext.memoryBook = renderer->LoadSprite(ui / L"book.png");
     WriteLog(L"[Startup] World uses cached 3D meshes; loading UI portraits only.\r\n");
     const wchar_t* residentFiles[] = {
         L"resident-hunter.png", L"resident-raider.png", L"resident-merchant.png", L"resident-seeker.png"};
@@ -652,6 +733,16 @@ int main(int argc, char** argv)
     sceneContext.renderer = renderer.get();
     scene = std::make_unique<GameScene>(sceneContext);
     WriteLog(L"[Startup] Scene ready.\r\n");
+    if (hiddenTest)
+    {
+        bool pass = false;
+        try { pass = HiddenPlaytest(qaDirectory, pacedTest); }
+        catch (const std::exception& ex) { std::cerr << "Hidden playtest failed: " << ex.what() << std::endl; }
+        Close();
+        return pass ? 0 : 1;
+    }
+    GameAudio::Open(directory / L"Assets" / L"Audio");
+    GameAudio::Update(game, glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
     glfwSetKeyCallback(window, Keyboard);
     glfwSetFramebufferSizeCallback(window, Resize);
     glfwSetWindowFocusCallback(window, Focus);
@@ -667,29 +758,14 @@ int main(int argc, char** argv)
         if (frameStart >= nextTick)
         {
             Tick();
-            // Preserve the former 8 ms timer cadence; slow draws consume the wait
-            // budget instead of adding an unconditional sleep to every frame.
-            nextTick = std::chrono::steady_clock::now() + std::chrono::milliseconds(8);
-            if (!glfwGetWindowAttrib(window, GLFW_ICONIFIED) && windowWidth > 0 && windowHeight > 0)
+            const bool drawable = !glfwGetWindowAttrib(window, GLFW_ICONIFIED) && windowWidth > 0 && windowHeight > 0;
+            nextTick = NextFrame(nextTick, frameStart, drawable);
+            if (drawable)
             {
                 Display();
             }
         }
-        const double wait = std::chrono::duration<double>(nextTick - std::chrono::steady_clock::now()).count();
-        // Still tick simulation/monitoring while minimized; never block indefinitely
-        // or busy-spin while awaiting the next frame. Input can wake the wait early.
-        // Win32 GLFW truncates to integer milliseconds; never pass a sub-ms
-        // timeout that would turn into repeated zero-duration polls.
-        if (wait > 0)
-        {
-            glfwWaitEventsTimeout((std::max)(.001, wait));
-        }
-        else
-        {
-            // WaitEventsTimeout already dispatches events; only poll separately
-            // when rendering consumed the entire wait budget.
-            glfwPollEvents();
-        }
+        WaitForFrame(nextTick);
     }
     Close();
     return 0;

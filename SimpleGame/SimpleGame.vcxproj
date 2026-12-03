@@ -205,6 +205,7 @@
     <ClCompile Include="SceneDrawing.cpp" />
     <ClCompile Include="WorldActors.cpp" />
     <ClCompile Include="UIActors.cpp" />
+    <ClCompile Include="GameAudio.cpp" />
     <ClCompile Include="GameScene.cpp" />
     <ClCompile Include="SceneGraphTests.cpp" />
     <ClCompile Include="GamePersistence.cpp" />
@@ -253,6 +254,8 @@
     <None Include="Assets\city-backdrop.png" />
     <None Include="Assets\cyber-building.png" />
     <None Include="Assets\heroine.png" />
+    <None Include="Assets\night-mail-panel.png" />
+    <None Include="Assets\UI\*.png" />
     <None Include="Assets\nightmare-hunter.png" />
     <None Include="Assets\resident-hunter.png" />
     <None Include="Assets\resident-raider.png" />
@@ -275,7 +278,10 @@
       <GltfRuntimeModels Include="$(ProjectDir)Assets\Models\**\*.glb;$(ProjectDir)Assets\Models\**\*.json"
         Exclude="$(ProjectDir)Assets\Models\Source\**;$(ProjectDir)Assets\Models\**\previews\**;$(ProjectDir)Assets\Models\**\*validation.json" />
       <AssetLoaderLicenses Include="$(ProjectDir)Dependencies\AssetLoading\LICENSE-*.txt" />
+      <GameAudioFiles Include="$(ProjectDir)Assets\Audio\*" />
       <PrototypeArt Include="$(ProjectDir)Assets\heroine.png" />
+      <PrototypeArt Include="$(ProjectDir)Assets\night-mail-panel.png" />
+      <InterfaceArt Include="$(ProjectDir)Assets\UI\*.png" />
       <PrototypeArt Include="$(ProjectDir)Assets\nightmare-hunter.png" />
       <PrototypeArt Include="$(ProjectDir)Assets\resident-hunter.png" />
       <PrototypeArt Include="$(ProjectDir)Assets\resident-raider.png" />
@@ -296,7 +302,10 @@
     <Copy SourceFiles="@(AssetLoaderLicenses)" DestinationFolder="$(OutDir)Licenses" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)Dependencies\GLFW\glfw-3.5.1\LICENSE.md" DestinationFiles="$(OutDir)Licenses\GLFW-LICENSE.md" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeShaders)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(GameAudioFiles)" DestinationFolder="$(OutDir)Assets\Audio" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ProjectDir)Dependencies\miniaudio\LICENSE" DestinationFiles="$(OutDir)Licenses\miniaudio-LICENSE.txt" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeArt)" DestinationFolder="$(OutDir)Assets" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(InterfaceArt)" DestinationFolder="$(OutDir)Assets\UI" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeDlls)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
   <ImportGroup Label="ExtensionTargets">

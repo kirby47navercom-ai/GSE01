@@ -7,12 +7,23 @@
 
 using namespace World3D;
 
+void WorldRenderer::BindDetail(GLuint texture)
+{
+    glUniform1i(detailEnabled, texture != 0);
+    if (texture)
+    {
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, texture);
+    }
+}
+
 void WorldRenderer::ReleaseModelAsset(LoadedAsset& asset)
 {
     for (const auto& part : asset.parts)
     {
         glDeleteVertexArrays(1, &part.mesh.vao);
         glDeleteBuffers(1, &part.mesh.vbo);
+        glDeleteBuffers(1, &part.mesh.indexBuffer);
     }
     if (asset.ownsPoseTexture)
     {
@@ -21,7 +32,8 @@ void WorldRenderer::ReleaseModelAsset(LoadedAsset& asset)
     asset = {};
 }
 
-bool WorldRenderer::LoadModelAsset(const Assets::AssetFile& source, Renderer& owner, const LoadedAsset* sharedRig)
+bool WorldRenderer::LoadModelAsset(const Assets::AssetFile& source, Renderer& owner, ImageCache& images,
+    const LoadedAsset* sharedRig)
 {
     if (modelAssets.count(source.id))
     {
@@ -136,6 +148,12 @@ bool WorldRenderer::LoadModelAsset(const Assets::AssetFile& source, Renderer& ow
         std::vector<GLuint> textures;
         for (size_t i = 0; i < model.images.size(); ++i)
         {
+            const auto cached = images.find(model.images[i]);
+            if (cached != images.end())
+            {
+                textures.push_back(cached->second);
+                continue;
+            }
             const auto key = std::filesystem::path(source.file.wstring() + L".image-" + std::to_wstring(i));
             const GLuint texture = owner.LoadSprite(key, false, &model.images[i]).texture;
             if (!texture)
@@ -143,6 +161,7 @@ bool WorldRenderer::LoadModelAsset(const Assets::AssetFile& source, Renderer& ow
                 throw std::runtime_error("Embedded PNG/JPEG upload failed");
             }
             textures.push_back(texture);
+            images.emplace(std::move(model.images[i]), texture);
         }
         loaded.low = model.low;
         loaded.high = model.high;
@@ -159,6 +178,19 @@ bool WorldRenderer::LoadModelAsset(const Assets::AssetFile& source, Renderer& ow
             target.material = model.materials[part.material];
             auto& mesh = target.mesh;
             mesh.texture = target.material.image < 0 ? 0 : textures.at(target.material.image);
+            static const std::map<std::string, std::string> finishes{
+                {"mat-asphalt","asphalt_04"}, {"mat-paving","concrete_pavement"}, {"mat-stone","brushed_concrete"},
+                {"mat-darkstone","brushed_concrete"}, {"mat-steel","metal_plate"}, {"mat-gold","metal_plate"},
+                {"mat-cloth","denim_fabric"}, {"mat-lining","denim_fabric"}, {"mat-wood","oak_wood_planks"},
+                {"mat-leather","brown_leather"}};
+            const auto& name = target.material.name;
+            if (name == "mat-wood" && source.id.find("env-tree") == 0)
+                mesh.detail = detailMaps.at("bark_brown_01");
+            else if (name.rfind("mob-mat-", 0) == 0 && name != "mob-mat-eye" && name != "mob-mat-nose"
+                     && name != "mob-mat-hoof" && name != "mob-mat-antler")
+                mesh.detail = detailMaps.at("faux_fur_geometric");
+            else if (const auto found = finishes.find(name); found != finishes.end())
+                mesh.detail = detailMaps.at(found->second);
             mesh.count = static_cast<GLsizei>(part.vertices.size());
             glGenVertexArrays(1, &mesh.vao);
             glGenBuffers(1, &mesh.vbo);
@@ -171,6 +203,17 @@ bool WorldRenderer::LoadModelAsset(const Assets::AssetFile& source, Renderer& ow
             if (!mesh.vao || !mesh.vbo || bytes != part.vertices.size() * sizeof(Assets::Vertex))
             {
                 throw std::runtime_error("GLB vertex GPU upload failed");
+            }
+            if (!part.indices.empty())
+            {
+                glGenBuffers(1, &mesh.indexBuffer);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
+                const auto size = part.indices.size() * sizeof(unsigned int);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, size, part.indices.data(), GL_STATIC_DRAW);
+                glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &bytes);
+                if (!mesh.indexBuffer || bytes != size)
+                    throw std::runtime_error("GLB index GPU upload failed");
+                mesh.count = static_cast<GLsizei>(part.indices.size());
             }
             for (const GLuint attribute : {0u, 1u, 8u, 9u, 10u})
             {
@@ -236,6 +279,12 @@ bool WorldRenderer::LoadModelAsset(const Assets::AssetFile& source, Renderer& ow
             }
         }
         // Only clip metadata is needed after GPU upload; no per-frame disk IO or CPU pose baking.
+        if (!sharedRig && loaded.poses.frames == 1)
+        {
+            const auto identity = M4::Identity();
+            loaded.usesPose = !std::all_of(loaded.poses.matrices.begin(), loaded.poses.matrices.end(),
+                [&](const M4& matrix) { return matrix.v == identity.v; });
+        }
         std::vector<M4>().swap(loaded.poses.matrices);
         const size_t count = loaded.parts.size();
         modelAssets.emplace(source.id, std::move(loaded));
@@ -258,9 +307,10 @@ void WorldRenderer::LoadModelAssets(const std::filesystem::path& directory, Rend
         std::cerr << "[Assets] Catalog unavailable; legacy models remain active: " << error << '\n';
         return;
     }
+    ImageCache images;
     for (const auto& entry : assetCatalog.files)
     {
-        LoadModelAsset(entry.second, owner);
+        LoadModelAsset(entry.second, owner, images);
     }
     for (const auto& entry : assetCatalog.partFallbacks)
     {
@@ -272,7 +322,7 @@ void WorldRenderer::LoadModelAssets(const std::filesystem::path& directory, Rend
                                  {
                                      return part.name == entry.first;
                                  });
-        if (!present && LoadModelAsset(entry.second, owner, bundle == modelAssets.end() ? nullptr : &bundle->second))
+        if (!present && LoadModelAsset(entry.second, owner, images, bundle == modelAssets.end() ? nullptr : &bundle->second))
         {
             assetCatalog.partAssets[entry.first] = entry.first;
         }
@@ -347,6 +397,19 @@ bool WorldRenderer::ModelAsset(const std::string& id,
     position.z -= cameraZ;
     const M4 transform = Model(position, scale, yaw);
     auto& asset = found->second;
+    if (!asset.usesPose)
+    {
+        const auto& m = transform.v;
+        const V3 local = (asset.high + asset.low) * .5f;
+        const V3 size = (asset.high - asset.low) * .5f;
+        const V3 center{m[0]*local.x + m[8]*local.z + m[12], m[5]*local.y + m[13],
+            m[2]*local.x + m[10]*local.z + m[14]};
+        const float halfHeight = size.y * scale.y;
+        const float shadowMargin = .65f * (std::abs(center.y) + halfHeight) + 8;
+        if (OutsideView(view, center, {std::abs(m[0])*size.x + std::abs(m[8])*size.z + shadowMargin,
+            halfHeight + shadowMargin, std::abs(m[2])*size.x + std::abs(m[10])*size.z + shadowMargin}))
+            return true;
+    }
     const auto speed = asset.speeds.find(clip);
     if (travelled >= 0 && std::isfinite(travelled) && speed != asset.speeds.end() && speed->second > 0)
     {
@@ -527,6 +590,7 @@ bool WorldRenderer::CharacterAsset(
 void WorldRenderer::DrawModelAssets(RenderStats& stats, bool batching, bool transparent, bool shadow)
 {
     const GLuint shader = shadow ? shadowProgram : program;
+    const GLint surface = shadow ? -1 : glGetUniformLocation(shader, "u_Surface");
     glUniform1i(glGetUniformLocation(shader, "u_Skinned"), 1);
     glUniform1i(glGetUniformLocation(shader, "u_FlipUV"), 0);
     glUniform1i(glGetUniformLocation(shader, "u_Poses"), 2);
@@ -534,16 +598,27 @@ void WorldRenderer::DrawModelAssets(RenderStats& stats, bool batching, bool tran
     for (const auto& entry : modelAssets)
     {
         const auto& asset = entry.second;
-        glActiveTexture(GL_TEXTURE2);
-        glBindTexture(GL_TEXTURE_2D, asset.poseTexture);
+        bool bound = false;
         for (const auto& part : asset.parts)
         {
             if (part.items[transparent ? 1 : 0].empty())
             {
                 continue;
             }
+            if (!bound)
+            {
+                glUniform1i(glGetUniformLocation(shader, "u_Skinned"), asset.usesPose);
+                glActiveTexture(GL_TEXTURE2);
+                glBindTexture(GL_TEXTURE_2D, asset.poseTexture);
+                bound = true;
+            }
             glUniform1i(glGetUniformLocation(shader, "u_Textured"), part.mesh.texture != 0);
             glUniform1f(glGetUniformLocation(shader, "u_AlphaCutoff"), part.material.alphaCutoff);
+            if (!shadow)
+            {
+                BindDetail(part.mesh.detail);
+                glUniform2f(surface, part.material.roughness, part.material.metallic);
+            }
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, part.mesh.texture);
             DrawBatch(part.mesh, part.items[transparent ? 1 : 0], stats, batching);
@@ -553,5 +628,10 @@ void WorldRenderer::DrawModelAssets(RenderStats& stats, bool batching, bool tran
     glUniform1i(glGetUniformLocation(shader, "u_Skinned"), 0);
     glUniform1i(glGetUniformLocation(shader, "u_FlipUV"), 1);
     glUniform1f(glGetUniformLocation(shader, "u_AlphaCutoff"), .45f);
+    if (!shadow)
+    {
+        BindDetail(0);
+        glUniform2f(surface, .75f, 0);
+    }
     glActiveTexture(GL_TEXTURE0);
 }

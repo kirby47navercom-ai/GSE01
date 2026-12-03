@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "WorldRenderer.h"
 #include "CharacterModel.h"
+#include "LetterChapter.h"
 #include <algorithm>
 #include <cstddef>
 #include <fstream>
@@ -110,6 +111,10 @@ WorldRenderer::WorldRenderer(const std::filesystem::path& directory, Renderer& o
             sizeof(Item),
             reinterpret_cast<void*>(offsetof(Item, color) + offsetof(Color, emission)));
         glVertexAttribDivisor(7, 1);
+        glEnableVertexAttribArray(11);
+        glVertexAttribPointer(11, 4, GL_FLOAT, GL_FALSE, sizeof(Item),
+            reinterpret_cast<void*>(offsetof(Item, animation)));
+        glVertexAttribDivisor(11, 1);
     }
     for (auto& batch : batches)
     {
@@ -134,6 +139,26 @@ WorldRenderer::WorldRenderer(const std::filesystem::path& directory, Renderer& o
         shadowFbo = 0;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    const auto modelDir = directory.parent_path() / L"Assets" / L"Models";
+    detailEnabled = glGetUniformLocation(program, "u_HasDetail");
+    streetReflection = owner.LoadSprite(modelDir / L"street-reflection.png", false).texture;
+    if (streetReflection)
+    {
+        glBindTexture(GL_TEXTURE_2D, streetReflection);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    }
+    for (const char* name : {"asphalt_04", "concrete_pavement", "brushed_concrete", "metal_plate",
+             "oak_wood_planks", "denim_fabric", "brown_leather", "bark_brown_01", "faux_fur_geometric"})
+    {
+        const GLuint texture = owner.LoadSprite(modelDir / ("detail-" + std::string(name) + ".png"), false).texture;
+        detailMaps.emplace(name, texture);
+        if (texture)
+        {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        }
+    }
     LoadCharacters(directory.parent_path() / L"Assets" / L"Models", owner);
     LoadModelAssets(directory.parent_path() / L"Assets" / L"Models", owner);
 }
@@ -216,6 +241,18 @@ void WorldRenderer::LoadCharacters(const std::filesystem::path& directory, Rende
             }
             characters[sex].emplace_back();
             auto& mesh = characters[sex].back();
+            if (part.texture == "hotel-02.png")
+            {
+                mesh.roughness = .37f;
+                mesh.metallic = .88f;
+            }
+            else if (part.texture == "hotel-03.png" || part.texture == "female-05.png" || part.texture == "male-02.png")
+                mesh.roughness = .18f;
+            if (sex == 2 && part.texture != "hotel-03.png")
+                mesh.detail = detailMaps.at(part.texture == "hotel-02.png" || part.texture == "hotel-04.png"
+                    ? "metal_plate" : "brushed_concrete");
+            else if (part.texture == "male-10.png" || part.texture == "female-10.png" || part.texture == "male-11.png")
+                mesh.detail = detailMaps.at("denim_fabric");
             mesh.count = static_cast<GLsizei>(part.vertices.size());
             if (!part.texture.empty())
             {
@@ -316,25 +353,38 @@ void WorldRenderer::LoadCharacters(const std::filesystem::path& directory, Rende
 void WorldRenderer::DrawPeople(RenderStats& stats, bool batching, bool transparent, bool shadow)
 {
     const GLuint shader = shadow ? shadowProgram : program;
+    const GLint surface = shadow ? -1 : glGetUniformLocation(shader, "u_Surface");
     glUniform1i(glGetUniformLocation(shader, "u_FlipUV"), 1);
     glUniform1f(glGetUniformLocation(shader, "u_AlphaCutoff"), .45f);
     for (size_t sex = 0; sex < 3; ++sex)
     {
+        const auto& visible = people[sex + (transparent ? 3 : 0)];
+        if (visible.empty()) continue;
         glUniform1i(glGetUniformLocation(shader, "u_Skinned"), sex < 2);
         glUniform1i(glGetUniformLocation(shader, "u_Poses"), 2);
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, sex < 2 ? poseTextures[sex] : 0);
         for (const auto& mesh : characters[sex])
         {
+            if (!shadow)
+            {
+                BindDetail(mesh.detail);
+                glUniform2f(surface, mesh.roughness, mesh.metallic);
+            }
             glUniform1i(glGetUniformLocation(shader, "u_Textured"), mesh.texture != 0);
             glUniform1i(glGetUniformLocation(shader, "u_BaseColor"), 1);
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, mesh.texture);
-            DrawBatch(mesh, people[sex + (transparent ? 3 : 0)], stats, batching);
+            DrawBatch(mesh, visible, stats, batching);
         }
     }
     glUniform1i(glGetUniformLocation(shader, "u_Textured"), 0);
     glUniform1i(glGetUniformLocation(shader, "u_Skinned"), 0);
+    if (!shadow)
+    {
+        BindDetail(0);
+        glUniform2f(surface, .75f, 0);
+    }
     glActiveTexture(GL_TEXTURE0);
 }
 
@@ -388,6 +438,16 @@ void WorldRenderer::Shape(Primitive kind, V3 center, V3 size, Color color, float
     Add(kind, Model(center, size, yaw, pitch), color);
 }
 
+void WorldRenderer::ProjectRing(float x, float z, float radius, float width, Color color, float progress)
+{
+    if (radius <= 0 || width <= 0)
+        return;
+    const float extent = radius + width * 2;
+    batches[static_cast<size_t>(Primitive::Box) + 4].push_back({
+        Model({x-cameraX,2.6f,z-cameraZ},{extent*2,.02f,extent*2},0), color,
+        {radius/extent,width/extent,progress,-1}});
+}
+
 void WorldRenderer::Beam(V3 a, V3 b, float width, Color color)
 {
     a.x -= cameraX;
@@ -437,6 +497,9 @@ void WorldRenderer::Human(float x,
     {
         return;
     }
+    // Covers the whole animated body and its ground shadow under the directional light.
+    if (OutsideView(view, {x-cameraX, height*.5f, z-cameraZ}, {height*2, height, height*2}))
+        return;
     const auto resident = assetCatalog.residents.find(appearanceId);
     const auto& appearance = resident != assetCatalog.residents.end() ? resident->second
         : appearanceId == -1 ? assetCatalog.orphe : appearanceId == -2 ? assetCatalog.echo : assetCatalog.player;
@@ -457,6 +520,9 @@ void WorldRenderer::Building(float x, float z, float width, float depth, float h
     {
         return;
     }
+    const float footprint = .5f * (width + depth) + height;
+    if (OutsideView(view, {x-cameraX, height*.5f, z-cameraZ}, {footprint,height,footprint}))
+        return;
     const auto imported = modelAssets.find(id);
     if (imported != modelAssets.end())
     {
@@ -499,7 +565,10 @@ void WorldRenderer::DrawBatch(const Mesh& mesh, const std::vector<Item>& data, R
     {
         const size_t count = std::min(capacity, data.size() - offset);
         glBufferData(GL_ARRAY_BUFFER, count * sizeof(Item), data.data() + offset, GL_STREAM_DRAW);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, mesh.count, static_cast<GLsizei>(count));
+        if (mesh.indexBuffer)
+            glDrawElementsInstanced(GL_TRIANGLES, mesh.count, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(count));
+        else
+            glDrawArraysInstanced(GL_TRIANGLES, 0, mesh.count, static_cast<GLsizei>(count));
         ++stats.worldCalls;
         stats.instances += count;
         stats.triangles += count * mesh.count / 3;
@@ -520,7 +589,7 @@ void WorldRenderer::DrawBatch(const Mesh& mesh, const std::vector<Item>& data, R
     }
 }
 
-void WorldRenderer::Draw(RenderStats& stats, bool batching, bool hdr)
+void WorldRenderer::Draw(RenderStats& stats, bool batching, bool hdr, bool performanceMode)
 {
     GLint target = 0, viewport[4]{};
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
@@ -530,32 +599,46 @@ void WorldRenderer::Draw(RenderStats& stats, bool batching, bool hdr)
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
-    glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);
-    glViewport(0, 0, 1024, 1024);
-    glClear(GL_DEPTH_BUFFER_BIT);
-    glUseProgram(shadowProgram);
-    glUniform1i(glGetUniformLocation(shadowProgram, "u_Textured"), 0);
-    glUniformMatrix4fv(glGetUniformLocation(shadowProgram, "u_Light"), 1, GL_FALSE, light.v.data());
-    glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(2, 4);
-    const size_t beforeShadow = stats.worldCalls;
-    DrawPeople(stats, batching, false, true);
-    DrawModelAssets(stats, batching, false, true);
-    for (size_t i = 0; i < 4; ++i)
+    if (!performanceMode)
     {
-        DrawBatch(meshes[i], batches[i], stats, batching);
+        glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);
+        glViewport(0, 0, 1024, 1024);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glUseProgram(shadowProgram);
+        glUniform1i(glGetUniformLocation(shadowProgram, "u_Textured"), 0);
+        glUniformMatrix4fv(glGetUniformLocation(shadowProgram, "u_Light"), 1, GL_FALSE, light.v.data());
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(2, 4);
+        const size_t beforeShadow = stats.worldCalls;
+        DrawPeople(stats, batching, false, true);
+        DrawModelAssets(stats, batching, false, true);
+        for (size_t i = 0; i < 4; ++i)
+        {
+            DrawBatch(meshes[i], batches[i], stats, batching);
+        }
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        stats.shadowCalls = stats.worldCalls - beforeShadow;
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     }
-    glDisable(GL_POLYGON_OFFSET_FILL);
-    stats.shadowCalls = stats.worldCalls - beforeShadow;
-    glBindFramebuffer(GL_FRAMEBUFFER, target);
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     glClear(GL_DEPTH_BUFFER_BIT);
     glUseProgram(program);
     glUniformMatrix4fv(glGetUniformLocation(program, "u_ViewProjection"), 1, GL_FALSE, view.v.data());
     glUniformMatrix4fv(glGetUniformLocation(program, "u_Light"), 1, GL_FALSE, light.v.data());
+    glUniform1i(glGetUniformLocation(program, "u_ShadowsEnabled"), !performanceMode);
     glUniform1i(glGetUniformLocation(program, "u_HDR"), hdr);
     glUniform1i(glGetUniformLocation(program, "u_Dream"), dreamWorld);
     glUniform1f(glGetUniformLocation(program, "u_Clock"), worldClock);
+    const GLfloat lamps[] = {LetterChapter::Sender.x - cameraX, LetterChapter::Sender.y - cameraZ,
+        LetterChapter::Shop.x - cameraX, LetterChapter::Shop.y - cameraZ,
+        LetterChapter::Night.x - cameraX, LetterChapter::Night.y - cameraZ};
+    glUniform2fv(glGetUniformLocation(program, "u_PostalLamps[0]"), 3, lamps);
+    glUniform1i(glGetUniformLocation(program, "u_Detail"), 3);
+    glUniform1i(glGetUniformLocation(program, "u_Environment"), 4);
+    glUniform1i(glGetUniformLocation(program, "u_HasEnvironment"), streetReflection != 0 && !performanceMode);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, streetReflection);
+    glUniform2f(glGetUniformLocation(program, "u_Surface"), .75f, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, shadowTexture);
     glUniform1i(glGetUniformLocation(program, "u_Shadow"), 0);

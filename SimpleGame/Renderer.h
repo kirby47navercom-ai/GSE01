@@ -64,7 +64,8 @@ public:
     }
 
     void Resize(int width, int height);
-    void Begin(Color background);
+    int ViewportWidth() const { return viewportW; }
+    void Begin(Color background, bool renderWorld = true);
     void EndScene();
     bool Is3DReady() const;
 
@@ -79,6 +80,7 @@ public:
     void Shape3D(
         World3D::Primitive kind, World3D::V3 center, World3D::V3 size, Color color, float yaw = 0, float pitch = 0);
     void Beam3D(World3D::V3 a, World3D::V3 b, float width, Color color);
+    void ProjectRing3D(float x, float z, float radius, float width, Color color, float progress = -1);
     void Human3D(float x,
         float z,
         float height,
@@ -108,8 +110,10 @@ public:
 
     bool CheckBloom();  // Opt-in GPU regression check; not part of the normal game loop.
     bool CheckMeshes(); // Opt-in cached geometry / instance rendering regression check.
+    void SetOutputFramebuffer(GLuint framebuffer) { outputFramebuffer = framebuffer; }
     PostSettings post;
     bool batching = true;
+    bool performanceMode = false;
     std::string meshCacheStatus;
     const Sprite& LoadSprite(const std::filesystem::path& file, bool trim = true,
         const std::vector<unsigned char>* encoded = nullptr);
@@ -131,6 +135,7 @@ public:
     void Text(float x, float y, const std::wstring& text, Color color, int size = 18, int maxWidth = 1160);
 
 private:
+    GLuint outputFramebuffer = 0;
     std::unique_ptr<WorldRenderer> world;
     bool worldActive = false;
     GLuint sceneDepth = 0;

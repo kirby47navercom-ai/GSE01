@@ -55,11 +55,24 @@ foreach ($helper in @('Sheet', 'Command', 'Card', 'Key', 'Meter', 'Portrait', 'F
     if ($ui -notmatch ('void\s+' + $helper + '\(')) { throw "Shared UI helper missing: $helper" }
 }
 $hud = [regex]::Match($ui, '(?s)void HUDActor::Draw.*?(?=void PanelActor::Draw)').Value
+$map = [regex]::Match($ui, '(?s)void MinimapActor::Draw.*?(?=void HUDActor::Draw)').Value
+if (!$map.Contains('game.dashDirection : game.player.facing') -or !$map.Contains('r->Quad(arrowPoint(8, 0)'))
+{
+    throw 'The player marker must rotate with movement and the active dash.'
+}
+foreach ($asset in @('arrival', 'console', 'archive', 'signal', 'envelope', 'evade', 'reticle', 'logbook'))
+{
+    if (!(Test-Path -LiteralPath (Join-Path $root "SimpleGame/Assets/UI/$asset.png")) -or
+        !$app.Contains(('L"{0}.png"' -f $asset)) -or !$ui.Contains("context.$asset"))
+    {
+        throw "Missing interface artwork or runtime binding: $asset"
+    }
+}
 if ($hud -match 'Card\(r, 32, 32|Card\(r, 32, 588|Card\(r, 965, 554')
 {
     throw 'Large permanent HUD dashboard cards returned.'
 }
-foreach ($contract in @('Short(objective, 24)', 'g.dashCooldown / 1.1f', 'npc->name', 'std::clamp(g.messageTime'))
+foreach ($contract in @('Text(r, 43, 62, objective', 'g.chapter.rune != LetterChapter::Rune::None', 'g.dashCooldown / 1.1f', 'npc->name', 'std::clamp(g.messageTime'))
 {
     if (!$hud.Contains($contract)) { throw "In-game HUD contract missing: $contract" }
 }
@@ -81,6 +94,10 @@ if ($ui -match 'hudOrnament|PanelBox|Scrim|Diamond')
 }
 $columns = [regex]::Match($ui, 'const float columns\[\] = \{([^}]+)\}').Groups[1].Value -split ','
 if ($columns.Count -ne 7) { throw 'Resident table needs seven aligned columns.' }
+if (!$ui.Contains('compact ? 4 : 7') -or !$ui.Contains('g.NearestResident(130)') -or !$ui.Contains('const auto prompt = g.Prompt();'))
+{
+    throw 'Compact notebook or per-key interaction target contract missing.'
+}
 for ($i = 1; $i -lt $columns.Count; $i++)
 {
     if ([float]$columns[$i] -le [float]$columns[$i - 1]) { throw 'Resident columns overlap or reverse.' }

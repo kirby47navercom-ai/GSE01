@@ -8,7 +8,8 @@ struct WindowOptions
 {
     std::optional<uint32_t> seed;
     int swapInterval = 0;
-    bool sandbox = false;
+    bool performanceMode = false;
+    bool sandbox = false, monitor = false, profile = false, frameLog = false;
 };
 
 inline bool ParseWindowOptions(int argc, const char* const* argv, WindowOptions& output)
@@ -17,6 +18,18 @@ inline bool ParseWindowOptions(int argc, const char* const* argv, WindowOptions&
     for (int i = 1; i < argc; ++i)
     {
         const std::string_view option = argv[i];
+        if (option == "--frame-log" || option == "--monitor" || option == "--profile")
+        {
+            if (option == "--frame-log") parsed.frameLog = true;
+            else if (option == "--monitor") parsed.monitor = true;
+            else parsed.profile = true;
+            continue;
+        }
+        if (option == "--performance")
+        {
+            parsed.performanceMode = true;
+            continue;
+        }
         if (option == "--sandbox")
         {
             parsed.sandbox = true;

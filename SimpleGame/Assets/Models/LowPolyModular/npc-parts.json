@@ -4,9 +4,9 @@
   "units": "metres",
   "blender_axes": "+Z up, -Y forward",
   "glb_axes": "+Y up, +Z forward (Blender glTF axis conversion)",
-  "character_height_m": 1.8,
-  "head_height_m": 0.6,
-  "hair_max_height_m": 1.91,
+  "character_height_m": 1.49,
+  "head_height_m": 0.30,
+  "hair_max_height_m": 1.52,
   "character_pose": "static relaxed A pose; no rig or animation",
   "none_index": -1,
   "catalog": [

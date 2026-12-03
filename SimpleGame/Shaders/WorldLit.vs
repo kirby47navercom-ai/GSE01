@@ -40,9 +40,13 @@ out vec4 v_Color;
 out vec4 v_Shadow;
 out float v_Emission;
 out vec2 v_UV;
+flat out vec4 v_Ring;
+out vec3 v_RingPoint;
 void main()
 {
     mat4 deformation=skin();
+    v_Ring=a_Animation;
+    v_RingPoint=vec3(a_Position.xz*2.0,a_Normal.y);
     vec4 world=a_Model*deformation*vec4(a_Position,1);
     v_Position=world.xyz;
     mat3 basis=mat3(a_Model*deformation);

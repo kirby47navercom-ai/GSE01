@@ -231,10 +231,12 @@ void Game::UpdateResidents(float dt)
         return cells;
     }();
     // Tick only society hunting grounds, never every visited chunk each simulation frame.
-    for (const Cell cell : huntingCells)
+    if (!chapter.enabled)
     {
-        if (chunks.count(cell) && std::find(active.begin(), active.end(), cell) == active.end())
+        for (const Cell cell : huntingCells)
         {
+            if (!chunks.count(cell) || std::find(active.begin(), active.end(), cell) != active.end())
+                continue;
             for (auto& enemy : chunks.at(cell).enemies)
             {
                 if (enemy.hp <= 0)
@@ -249,8 +251,31 @@ void Game::UpdateResidents(float dt)
         }
     }
     // Fixed population stays simulated even outside the visible chunk set.
+    for (auto it = residentCells.begin(); it != residentCells.end();)
+    {
+        if (it->second.empty())
+            it = residentCells.erase(it);
+        else
+        {
+            it->second.clear();
+            ++it;
+        }
+    }
+    for (size_t i = 0; i < residents.size(); ++i)
+        residentCells[CellAt(residents[i].body.pos)].push_back(static_cast<int>(i));
+    const auto updateCell = [&](Resident& npc, Cell before)
+    {
+        const Cell after = CellAt(npc.body.pos);
+        if (before == after)
+            return;
+        const int index = static_cast<int>(&npc - residents.data());
+        auto& old = residentCells.at(before);
+        old.erase(std::find(old.begin(), old.end(), index));
+        residentCells[after].push_back(index);
+    };
     for (auto& npc : residents)
     {
+        const Cell before = CellAt(npc.body.pos);
         npc.timer = (std::max)(0.f, npc.timer - dt);
         npc.hostility = (std::max)(0.f, npc.hostility - dt);
         npc.body.flash = (std::max)(0.f, npc.body.flash - dt);
@@ -259,6 +284,7 @@ void Game::UpdateResidents(float dt)
             if (npc.timer <= 0)
             {
                 npc.body.pos = npc.home;
+                updateCell(npc, before);
                 npc.body.hp = npc.maxHp;
                 npc.hostility = 0;
                 npc.intent = Intent::Travel;
@@ -317,6 +343,7 @@ void Game::UpdateResidents(float dt)
             else
             {
                 MoveResident(npc, destination, dt);
+                updateCell(npc, before);
             }
             continue;
         }
@@ -392,14 +419,15 @@ void Game::UpdateResidents(float dt)
             {
                 npc.intent = Intent::Raid;
                 Resident* victim = nullptr;
-                for (auto& other : residents)
+                VisitNearbyResidents(npc.body.pos, 500, [&](Resident& other, int)
                 {
                     if (&other != &npc && other.body.hp > 0 && !InTown(other.body.pos) && other.wealth > 0
-                        && Length(other.body.pos - npc.body.pos) < 500 && (!victim || other.wealth > victim->wealth))
+                        && Length(other.body.pos - npc.body.pos) < 500 && (!victim || other.wealth > victim->wealth
+                            || (other.wealth == victim->wealth && other.id < victim->id)))
                     {
                         victim = &other;
                     }
-                }
+                });
                 if (victim)
                 {
                     goal = victim->body.pos;
@@ -487,6 +515,7 @@ void Game::UpdateResidents(float dt)
             }
         }
         MoveResident(npc, goal, dt);
+        updateCell(npc, before);
     }
 }
 
@@ -498,6 +527,13 @@ void Game::DreamAction(unsigned char key)
         {
             if (chapter.enabled)
             {
+                if (chapter.stage == LetterChapter::Stage::Road && !chapter.postboxClue
+                    && VillageAt(player.pos) == 1 && npc->villageId == 1)
+                {
+                    chapter.postboxClue = true;
+                    Notice(npc->name + L" · 세 번째 중계기에서 북쪽으로 조금 더 가. 녹슨 우편함에 숨은 소인이 있어.");
+                    return;
+                }
                 const auto news = std::max_element(npc->news.begin(),
                     npc->news.end(),
                     [](const VillageNews& a, const VillageNews& b)
@@ -697,7 +733,7 @@ int RunDreamWorldTests()
             combat.panel = Panel::None;
             combat.active.clear();
             combat.chunks.clear();
-            combat.player.pos = {20000, 20000};
+            combat.player.pos = {2145, 420}; // Closer than the NPC after the strike was telegraphed.
             combat.residents.clear();
             Resident target;
             target.id = 1;
@@ -715,6 +751,7 @@ int RunDreamWorldTests()
             attacker.pos = {2140, 420};
             attacker.hp = 60;
             attacker.windup = .01f;
+            attacker.aimResident = 0;
             attacker.aim = target.body.pos;
             chunk.enemies[0] = attacker;
             combat.chunks.emplace(cell, std::move(chunk));

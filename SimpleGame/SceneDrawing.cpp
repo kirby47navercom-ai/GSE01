@@ -67,11 +67,9 @@ void UIStyle::Nameplate(Renderer* r, Point anchor, const std::wstring& name, con
 {
     const float x = std::clamp(anchor.x - 110, 16.f, 1044.f);
     const float y = std::clamp(anchor.y - 58, 16.f, 646.f);
-    r->Quad({x + 7, y}, {x + 220, y}, {x + 220, y + 50}, {x, y + 50}, Surface);
-    r->Quad({x, y + 50}, {x + 220, y + 50}, {x + 213, y + 58}, {x, y + 58}, Surface);
-    r->Line({x, y + 7}, {x + 7, y}, 1, Accent);
-    r->Line({x + 7, y}, {x + 72, y}, 1, Rule);
-    r->Line({x + 220, y + 50}, {x + 213, y + 58}, 1, Accent);
+    r->Rect(x, y, 220, 58, Surface);
+    r->Rect(x, y, 3, 58, Success);
+    r->Line({x + 10, y + 30}, {x + 202, y + 30}, 1, Rule);
     Text(r, x + 12, y + 5, name.size() > 10 ? name.substr(0, 9) + L"…" : name, 18, Paper, 196);
     Text(r, x + 12, y + 33, detail, 16, Secondary, 196);
 }
@@ -118,6 +116,11 @@ void ScenePainter::GroundLine(Vec a, Vec b, float width, Color color, float heig
 
 void ScenePainter::Ring(Vec center, float radius, Color color, float width)
 {
+    if (renderer->InWorld3D())
+    {
+        renderer->ProjectRing3D(center.x, center.y, radius, width, color);
+        return;
+    }
     for (int i = 0; i < 32; ++i)
     {
         const float a = i * 6.2831853f / 32, b = (i + 1) * 6.2831853f / 32;

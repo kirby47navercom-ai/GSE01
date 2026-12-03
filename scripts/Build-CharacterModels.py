@@ -107,8 +107,17 @@ def export_scene(sex, armature=None, names=None):
             name = filename.encode('ascii')
             stream.write(struct.pack('<I', len(name)) + name + struct.pack('<I', len(vertices)))
             for x,y,z,nx,ny,nz,u,v in vertices:
-                stream.write(struct.pack('<8f', (x-center_x)/height, (y-low[1])/height,
-                                         (z-center_z)/height, nx,ny,nz,u,v))
+                x, y, z = (x-center_x)/height, (y-low[1])/height, (z-center_z)/height
+                if armature:
+                    t = max(0., min(1., (y-.78)/.12))
+                    scale = 1 - .13*t*t*(3-2*t)
+                    slope = -.13*6*t*(1-t)/.12
+                    nx, nz = nx/scale, nz/scale
+                    ny -= slope*(x*nx + z*nz)
+                    length = math.sqrt(nx*nx + ny*ny + nz*nz)
+                    nx, ny, nz = nx/length, ny/length, nz/length
+                    x, z = x*scale, z*scale
+                stream.write(struct.pack('<8f', x,y,z,nx,ny,nz,u,v))
     if armature:
         with (OUT / f'{sex}.skin').open('wb') as stream:
             stream.write(b'RVSKIN1\0'+struct.pack('<I',len(skin_parts)))

@@ -68,6 +68,7 @@ void GameScene::RemoveMissing(Actor& parent)
 
 void GameScene::Sync()
 {
+    needsSync = false;
     auto& game = context.game;
     ++syncGeneration;
     const auto syncChunk = [&](Cell cell, Chunk& data)
@@ -82,16 +83,15 @@ void GameScene::Sync()
         const auto buildings = Buildings(cell, game.seed);
         for (int i = 0; i < static_cast<int>(buildings.size()); ++i)
         {
-            if (buildings[i].w <= 0)
+            if (buildings[i].w > 0)
             {
-                continue;
+                auto& building = Keep<BuildingActor>(chunk, "building:" + std::to_string(i));
+                building.position = buildings[i].center - chunk.position;
+                building.shape = buildings[i];
+                building.depthOffset = buildings[i].d * .5f;
+                building.sanctuary = game.InTown(buildings[i].center) && i == 0;
+                building.homeSlot = HouseSlot(cell, i);
             }
-            auto& building = Keep<BuildingActor>(chunk, "building:" + std::to_string(i));
-            building.position = buildings[i].center - chunk.position;
-            building.shape = buildings[i];
-            building.depthOffset = buildings[i].d * .5f;
-            building.sanctuary = game.InTown(buildings[i].center) && i == 0;
-            building.homeSlot = HouseSlot(cell, i);
 
             if (i >= 2)
             {
@@ -187,8 +187,14 @@ void GameScene::Sync()
         aim.radius = 29;
         aim.color = Alpha(Gold, .85f);
     }
-    Keep<TerminalActor>(*world, "terminal").position = {550, 340};
-    Keep<CitizenActor>(*world, "citizen").position = {135, 420};
+    Keep<TerminalActor>(*world, "terminal").position = LetterChapter::Shop;
+    Keep<CitizenActor>(*world, "citizen").position = LetterChapter::Sender;
+    if (game.chapter.enabled && Length(game.player.pos - LetterChapter::Night) < 1100)
+    {
+        auto& receiver = Keep<TerminalActor>(*world, "night-receiver");
+        receiver.position = LetterChapter::Night + Vec{24, 0};
+        receiver.receiver = true;
+    }
     if (game.chapter.enabled && game.chapter.stage != LetterChapter::Stage::Complete)
     {
         const auto mark = [&](const char* name, Vec pos, Color color)
@@ -215,7 +221,7 @@ void GameScene::Sync()
         }
         if (game.chapter.stage == LetterChapter::Stage::Road)
         {
-            if (game.chapter.heardSignals < 3)
+            if (!game.chapter.hiddenMail && game.chapter.heardSignals < 3)
             {
                 mark("letter-relay", LetterChapter::Relays[game.chapter.heardSignals], Violet);
                 const Vec next = LetterChapter::Relays[game.chapter.heardSignals];
@@ -257,7 +263,7 @@ void GameScene::Sync()
             auto& warning = Keep<TelegraphActor>(boss, "attack-warning");
             warning.layer = RenderLayer::GroundEffects;
             warning.position = game.boss.aim - game.boss.pos;
-            warning.radius = 125;
+            warning.radius = BossWaveRadius;
             warning.progress = std::clamp(1.f - game.boss.windup / 1.1f, 0.f, 1.f);
         }
     }
@@ -293,7 +299,8 @@ void GameScene::Update(float dt)
 {
     const bool paused = context.game.panel != Panel::None;
     context.game.Update(dt);
-    Sync();
+    if (!paused || needsSync)
+        Sync();
     if (!paused && context.game.panel == Panel::None)
     {
         graph.Update(dt);
@@ -307,12 +314,21 @@ void GameScene::Draw()
         throw std::logic_error("Cannot draw a game scene without a renderer");
     }
     // Input (load, death, panels) can change the model between fixed updates.
-    Sync();
-    context.renderer->Begin(Ink);
-    context.renderer->BeginWorld3D(
-        context.game.camera.x, context.game.camera.y, context.game.clock, context.game.dream);
-    graph.Draw(context, false);
-    context.renderer->EndWorld3D();
+    if (needsSync)
+        Sync();
+    const auto panel = context.game.panel;
+    const bool worldVisible = (panel == Panel::None && !context.game.showSociety)
+                              || panel == Panel::Citizen || panel == Panel::Echo;
+    // The distant empty pixels match the fully fogged ground in WorldLit.fs, with no extra shadow or geometry.
+    const Color horizon = context.game.dream ? Color{.304f,.253f,.362f,1} : Color{.168f,.235f,.278f,1};
+    context.renderer->Begin(worldVisible ? horizon : Ink, worldVisible);
+    if (worldVisible)
+    {
+        context.renderer->BeginWorld3D(
+            context.game.camera.x, context.game.camera.y, context.game.clock, context.game.dream);
+        graph.Draw(context, false);
+        context.renderer->EndWorld3D();
+    }
     context.renderer->EndScene();
     graph.Draw(context, true);
     context.renderer->Flush();
