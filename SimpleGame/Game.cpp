@@ -287,6 +287,8 @@ void Game::Attack()
                 projectiles.push_back({player.pos, Unit(shotDirection + side * offset), ShotRange, player.power / 2});
             }
         }
+        else if (chapter.rune == LetterChapter::Rune::Split)
+            return; // Keep the charge until both side shots fit.
         chapter.runeReady = false;
     }
 }
