@@ -36,6 +36,7 @@ namespace
     bool closing = false;
     GLFWwindow* window = nullptr;
     bool highResolutionTimer = false;
+    HANDLE frameTimer = nullptr;
     auto lastTime = std::chrono::steady_clock::now();
     double accumulator = 0;
     std::ofstream profileLog;
@@ -457,6 +458,17 @@ using FrameClock = std::chrono::steady_clock;
     void WaitForFrame(FrameClock::time_point deadline)
     {
         const double wait = std::chrono::duration<double>(deadline - FrameClock::now()).count();
+        if (wait > 0 && frameTimer)
+        {
+            LARGE_INTEGER due{};
+            due.QuadPart = -(std::max)(1LL, static_cast<long long>(wait * 10000000));
+            if (SetWaitableTimer(frameTimer, &due, 0, nullptr, nullptr, FALSE) &&
+                MsgWaitForMultipleObjectsEx(1, &frameTimer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) != WAIT_FAILED)
+            {
+                glfwPollEvents();
+                return;
+            }
+        }
         if (wait > 0)
             glfwWaitEventsTimeout((std::max)(.001, wait));
         else
@@ -480,6 +492,7 @@ using FrameClock = std::chrono::steady_clock;
             window = nullptr;
         }
         glfwTerminate();
+        if (frameTimer) { CloseHandle(frameTimer); frameTimer = nullptr; }
         if (highResolutionTimer)
         {
             timeEndPeriod(1);
@@ -572,7 +585,7 @@ int main(int argc, char** argv)
     WindowOptions options;
     if (!ParseWindowOptions(argc - (hiddenTest ? 1 : 0), argv + (hiddenTest ? 1 : 0), options))
     {
-        std::fprintf(stderr, "Usage: SimpleGame [--performance] [--monitor] [--profile] [--frame-log] [--sandbox] [--seed uint32] [--swap-interval 0|1]\n");
+        std::fprintf(stderr, "Usage: SimpleGame [--1080p] [--performance] [--monitor] [--profile] [--frame-log] [--sandbox] [--seed uint32] [--swap-interval 0|1]\n");
         return 1;
     }
     // Keep self-test stdout available for command-line redirection and automation.
@@ -619,6 +632,7 @@ int main(int argc, char** argv)
     }
     // GLFW does not request a Windows timer period. Without this, an 8 ms
     // event wait can become ~15.6 ms on some systems. Always balance at shutdown.
+    frameTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE);
     highResolutionTimer = timeBeginPeriod(1) == TIMERR_NOERROR;
     if (!highResolutionTimer)
     {
@@ -639,7 +653,7 @@ int main(int argc, char** argv)
         glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
         glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     }
-    window = glfwCreateWindow(1280, 720, "PROJECT 13 | Reverie Village | Dream World", nullptr, nullptr);
+    window = glfwCreateWindow(options.fullHD ? 1920 : 1280, options.fullHD ? 1080 : 720, "PROJECT 13 | Reverie Village | Dream World", nullptr, nullptr);
     if (!window)
     {
         Close();

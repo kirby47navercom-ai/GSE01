@@ -8,7 +8,7 @@ struct WindowOptions
 {
     std::optional<uint32_t> seed;
     int swapInterval = 0;
-    bool performanceMode = false;
+    bool performanceMode = false, fullHD = false;
     bool sandbox = false, monitor = false, profile = false, frameLog = false;
 };
 
@@ -25,6 +25,7 @@ inline bool ParseWindowOptions(int argc, const char* const* argv, WindowOptions&
             else parsed.profile = true;
             continue;
         }
+        if (option == "--1080p") { parsed.fullHD = true; continue; }
         if (option == "--performance")
         {
             parsed.performanceMode = true;

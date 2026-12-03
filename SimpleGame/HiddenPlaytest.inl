@@ -45,7 +45,7 @@ bool HiddenPlaytest(const std::filesystem::path& output, bool paced)
     budget << "phase,fps,p99_ms,over_budget_frames,sample_frames\n";
     std::ofstream phases(output / "phases.csv");
     phases << "phase,first,last\n";
-    for (const std::string name : {"intro", "village", "road", "sentinel"})
+    for (const std::string name : {"intro", "village", "road", "sentinel", "gemini"})
     {
         if (name == "village") game.Press(13);
         if (name == "road" || name == "sentinel")
@@ -55,6 +55,16 @@ bool HiddenPlaytest(const std::filesystem::path& output, bool paced)
             game.chapter.rune = LetterChapter::Rune::Return;
             game.player.pos = name == "road" ? LetterChapter::Relays[1] : LetterChapter::Sentinel + Vec{0,160};
             game.camera = game.player.pos;
+            game.Nearby();
+        }
+        if (name == "gemini")
+        {
+            game.bossAwake = false;
+            game.levelOneComplete = true;
+            game.chapter.stage = LetterChapter::Stage::Twins;
+            game.chapter.address = 55;
+            game.player.pos = game.camera = BossSpawn + Vec{0,150};
+            game.player.hp = game.player.maxHp;
             game.Nearby();
         }
         scene->Sync();

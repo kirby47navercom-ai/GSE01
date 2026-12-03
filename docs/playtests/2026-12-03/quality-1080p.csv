@@ -1,0 +1,6 @@
+phase,fps,p99_ms,over_budget_frames,sample_frames
+intro,166.672,6.4068,0,360
+village,166.638,6.5986,0,360
+road,166.646,6.517,0,360
+sentinel,166.662,6.5787,0,360
+gemini,166.643,6.5976,0,360

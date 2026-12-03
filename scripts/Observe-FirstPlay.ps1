@@ -1,4 +1,4 @@
-param([string]$Game = (Join-Path $PSScriptRoot '../bin/x64/Release/SimpleGame.exe'))
+param([string]$Game = (Join-Path $PSScriptRoot 'SimpleGame.exe'))
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Game).Path
 $folder = Split-Path $exe
