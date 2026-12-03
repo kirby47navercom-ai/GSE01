@@ -1050,7 +1050,7 @@ void SocietyHUDActor::Draw(SceneContext& context) const
         return;
     }
     auto* r = context.renderer;
-    Sheet(r, context.archive, L"주민 수첩", L"가장 가까운 마을 · 실시간 갱신");
+    Sheet(r, context.archive, L"주민 수첩", L"가장 가까운 마을 · 시간 정지");
     const float columns[] = {80, 310, 530, 680, 810, 925, 1060};
     const float widths[] = {220, 210, 135, 110, 100, 115, 135};
     const wchar_t* labels[] = {L"주민", L"현재 목표", L"체력", L"자산", L"꿈결", L"깨달음", L"약탈 성향"};

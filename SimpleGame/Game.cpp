@@ -294,7 +294,7 @@ void Game::Attack()
 void Game::Update(float dt)
 {
     residentQueries = residentCandidates = 0;
-    if (panel != Panel::None)
+    if (panel != Panel::None || showSociety)
     {
         return;
     }
