@@ -88,6 +88,20 @@ Chunk GenerateChunk(Cell c, uint32_t seed)
     return chunk;
 }
 
+bool IsPristineChunk(const Chunk& chunk, uint32_t seed)
+{
+    if (chunk.flags || !chunk.drops.empty()) return false;
+    const auto original = GenerateChunk(chunk.cell, seed);
+    for (size_t i = 0; i < chunk.enemies.size(); ++i)
+    {
+        const auto& enemy = chunk.enemies[i];
+        const auto& spawn = original.enemies[i];
+        if (enemy.hp != spawn.hp || enemy.pos.x != spawn.pos.x || enemy.pos.y != spawn.pos.y
+            || enemy.respawn || enemy.cooldown || enemy.flash || enemy.windup || enemy.shieldFlash) return false;
+    }
+    return true;
+}
+
 Game::Game(uint32_t worldSeed) : seed(worldSeed)
 {
     boss.pos = BossSpawn;
@@ -116,6 +130,13 @@ void Game::ClearInput()
 void Game::Nearby()
 {
     const Cell center = CellAt(player.pos);
+    if (!chapter.enabled)
+        for (const Cell cell : active)
+        {
+            if (cell == Cell{0,0} || (std::abs(cell.first-center.first) <= 2 && std::abs(cell.second-center.second) <= 2)) continue;
+            const auto it = chunks.find(cell);
+            if (it != chunks.end() && IsPristineChunk(it->second, seed)) chunks.erase(it);
+        }
     active.clear();
     for (int y = -2; y <= 2; ++y)
     {
@@ -142,7 +163,7 @@ void Game::Nearby()
             active.push_back(c);
         }
     }
-    // ponytail: retain visited chunk deltas in memory; disk paging is needed for long campaigns.
+    // Changed chunks remain available when the player revisits the area.
 }
 
 bool Game::Blocked(Vec p) const
@@ -720,6 +741,7 @@ void Game::Die(LetterChapter::Cause cause)
         panel = Panel::Death;
         return;
     }
+    if (echoes.size() >= LetterChapter::ArchiveLimit) echoes.erase(echoes.begin());
     echoes.push_back(e);
     Life next;
     next.id = player.id + 1;

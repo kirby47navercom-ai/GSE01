@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Game.h"
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -107,7 +108,7 @@ namespace
 
 bool Game::Save(const std::filesystem::path& file) const
 {
-    if (file.empty() || chunks.size() > 65536 || echoes.size() > 4096 || residents.size() != ResidentCount)
+    if (file.empty() || echoes.size() > 4096 || residents.size() != ResidentCount)
     {
         return false;
     }
@@ -132,9 +133,16 @@ bool Game::Save(const std::filesystem::path& file) const
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
         << magnetTime << ' ' << boss.hp << '\n';
     WriteLife(out, player);
-    out << chunks.size() << '\n';
+    const auto keepChunk = [&](const auto& entry)
+    {
+        return chapter.enabled || entry.first == Cell{0,0} || !IsPristineChunk(entry.second, seed);
+    };
+    const auto savedChunks = std::count_if(chunks.begin(), chunks.end(), keepChunk);
+    if (savedChunks > 65536) return false;
+    out << savedChunks << '\n';
     for (const auto& entry : chunks)
     {
+        if (!keepChunk(entry)) continue;
         const auto& c = entry.second;
         out << c.cell.first << ' ' << c.cell.second << ' ' << c.flags << '\n';
         for (const auto& e : c.enemies)

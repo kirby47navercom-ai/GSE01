@@ -235,6 +235,7 @@ struct Obstacle
 };
 
 Chunk GenerateChunk(Cell cell, uint32_t seed);
+bool IsPristineChunk(const Chunk& chunk, uint32_t seed);
 std::array<Obstacle, 4> Buildings(Cell cell, uint32_t seed = 13092026);
 
 class Game
