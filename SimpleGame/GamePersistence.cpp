@@ -620,6 +620,7 @@ bool Game::Load(const std::filesystem::path& file)
             }
         }
         next.savePath = savePath;
+        next.RebuildResidentCells();
         next.Nearby();
         next.WorldEvent(L"세계 저장 불러오기 / 사건 기록은 새 구간부터 수집", IncidentKind::Story);
         next.Notice(

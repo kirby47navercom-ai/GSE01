@@ -75,6 +75,22 @@ bool Game::InTown(Vec pos) const
     return VillageAt(pos) >= 0;
 }
 
+void Game::RebuildResidentCells()
+{
+    for (auto it = residentCells.begin(); it != residentCells.end();)
+    {
+        if (it->second.empty())
+            it = residentCells.erase(it);
+        else
+        {
+            it->second.clear();
+            ++it;
+        }
+    }
+    for (size_t i = 0; i < residents.size(); ++i)
+        residentCells[CellAt(residents[i].body.pos)].push_back(static_cast<int>(i));
+}
+
 void Game::InitResidents()
 {
     residents.clear();
@@ -118,6 +134,7 @@ void Game::InitResidents()
         npc.visitTimer = 120.f + i % 180;
         residents.push_back(npc);
     }
+    RebuildResidentCells();
 }
 
 void Game::WorldEvent(const std::wstring& text, IncidentKind kind, int actor, int target, int village)
@@ -250,19 +267,8 @@ void Game::UpdateResidents(float dt)
             }
         }
     }
+    RebuildResidentCells();
     // Fixed population stays simulated even outside the visible chunk set.
-    for (auto it = residentCells.begin(); it != residentCells.end();)
-    {
-        if (it->second.empty())
-            it = residentCells.erase(it);
-        else
-        {
-            it->second.clear();
-            ++it;
-        }
-    }
-    for (size_t i = 0; i < residents.size(); ++i)
-        residentCells[CellAt(residents[i].body.pos)].push_back(static_cast<int>(i));
     const auto updateCell = [&](Resident& npc, Cell before)
     {
         const Cell after = CellAt(npc.body.pos);

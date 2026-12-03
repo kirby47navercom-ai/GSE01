@@ -271,13 +271,14 @@ public:
     void Notice(const std::wstring& text);
     bool Blocked(Vec point) const;
     void Move(Vec& pos, Vec delta);
-    const Enemy* AimTarget() const;
+    const Enemy* AimTarget();
     bool ClearPath(Vec from, Vec to, float padding = 12.f) const;
     float FireInterval() const;
     float PickupRadius() const;
     float MoveSpeed() const;
     void AddExperience(int amount);
     void RefreshStats();
+    void RebuildResidentCells();
     void InitResidents();
     void UpdateResidents(float dt);
     void UpdateVillageSociety(float dt);

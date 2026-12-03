@@ -138,7 +138,7 @@ bool Game::ClearPath(Vec from, Vec to, float padding) const
     return TraceWall(from, to, padding) > 1.f;
 }
 
-const Enemy* Game::AimTarget() const
+const Enemy* Game::AimTarget()
 {
     const Enemy* target = nullptr;
     float nearest =
@@ -163,13 +163,11 @@ const Enemy* Game::AimTarget() const
     {
         consider(boss);
     }
-    for (const auto& npc : residents)
+    VisitNearbyResidents(player.pos, nearest, [&](Resident& npc, int)
     {
         if (pkMode || npc.hostility > 0 || (npc.intent == Intent::Raid && !InTown(npc.body.pos)))
-        {
             consider(npc.body);
-        }
-    }
+    });
     return target;
 }
 
@@ -224,13 +222,11 @@ void Game::UpdateProjectiles(float dt)
         {
             consider(boss);
         }
-        for (auto& npc : residents)
+        VisitNearbyResidents((projectile.pos + next) * .5f, travel * .5f + 18.f, [&](Resident& npc, int)
         {
             if (pkMode || npc.hostility > 0 || (npc.intent == Intent::Raid && !InTown(npc.body.pos)))
-            {
                 consider(npc.body);
-            }
-        }
+        });
         projectile.pos = next;
         projectile.remaining -= travel;
         if (first <= 1)
