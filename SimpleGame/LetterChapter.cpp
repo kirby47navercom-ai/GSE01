@@ -86,7 +86,12 @@ bool Game::ChapterAllows(Vec p) const
     return !chapter.enabled || ContainsCell(cell.first, cell.second);
 }
 
-int Game::ReplyVillage() const { return 1; }
+int Game::ReplyVillage() const { return 1 + static_cast<int>(CellHash({2, 13}, seed) & 1u); }
+
+std::wstring Game::ReplyPostmarks() const
+{
+    return ReplyVillage() == 1 ? L"유리새벽 03:10 · 월영 정원 02:40" : L"유리새벽 02:40 · 월영 정원 03:10";
+}
 
 bool Game::ReadReplyWitness(const Resident& npc)
 {
@@ -95,8 +100,11 @@ bool Game::ReadReplyWitness(const Resident& npc)
     if ((town != 1 && town != 2) || npc.villageId != town) return false;
     if (town != ReplyVillage())
     {
+        const int restored = chapter.forwarded ? 0 : (std::min)(30, player.maxHp - player.hp);
+        player.hp += restored;
         chapter.forwarded = true;
-        Notice(npc.name + L" · 어제 떠난 사람이야. 옛 소인을 찍은 건 나야. 새 주소는 " + Villages()[ReplyVillage()].name + L"에서 물어봐.");
+        Notice(npc.name + L" · 02:40에 떠났어. 다음 주소는 " + Villages()[ReplyVillage()].name
+            + L". 우편 보급 체력 +" + std::to_wstring(restored));
         return true;
     }
     std::array<bool, HomesPerVillage> occupied{};

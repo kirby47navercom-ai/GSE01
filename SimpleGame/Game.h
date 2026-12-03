@@ -251,6 +251,7 @@ public:
     void RequestSave();
     void Die(LetterChapter::Cause cause = LetterChapter::Cause::Unknown);
     int ReplyVillage() const;
+    std::wstring ReplyPostmarks() const;
     bool ReadReplyWitness(const Resident& npc);
     void StartLetterChapter();
     void RestartLetterChapter();

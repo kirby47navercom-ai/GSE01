@@ -973,7 +973,8 @@ void Game::Press(unsigned char input)
         {
             chapter.stage = LetterChapter::Stage::Replies;
             panel = Panel::None;
-            Notice(L"같은 이름으로 답장이 두 통 왔어요. 두 마을 주민에게 발신 시각과 주소를 물어보세요.");
+            Notice(ReplyPostmarks() + L". 02:40 봉투에는 보급권, 03:10 봉투에는 새 주소가 있어요.");
+            if (chapter.hiddenMail) Notice(std::wstring(L"금빛 인장이 새 주소의 소인을 읽었어요: ") + Villages()[ReplyVillage()].name);
             ClearInput();
             return;
         }

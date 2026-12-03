@@ -495,10 +495,11 @@ void HUDActor::Draw(SceneContext& context) const
     // Combat HUD has three anchors: objective, vitality, and actions. No dashboard cards.
     const bool compact = r->ViewportWidth() <= 800;
     const bool route = g.chapter.enabled && g.chapter.stage == LetterChapter::Stage::Route;
+    const bool replies = g.chapter.stage == LetterChapter::Stage::Replies;
     const bool road = g.chapter.enabled && g.chapter.stage == LetterChapter::Stage::Road;
     const bool showRune = g.chapter.enabled && g.chapter.rune != LetterChapter::Rune::None;
-    const float h = route ? 218.f : road ? 179.f : showRune || !g.chapter.enabled ? 139.f : 105.f;
-    HudPlate(r, context.nightMailPanel, 18, 21, route ? 620.f : 451.f, h);
+    const float h = (route || replies) ? 218.f : road ? 179.f : showRune || !g.chapter.enabled ? 139.f : 105.f;
+    HudPlate(r, context.nightMailPanel, 18, 21, (route || replies) ? 620.f : 451.f, h);
     Seal(r, 43, 47, 9);
     Text(r, 65, 34, g.chapter.stage >= LetterChapter::Stage::Replies ? L"02 · 수신인이 두 명인 편지" : g.chapter.enabled ? L"01 · 배달되지 않은 편지" : L"끝나지 않는 새벽", 17, Accent, 340);
     const std::wstring objective = g.chapter.enabled     ? g.ChapterObjective()
@@ -513,6 +514,13 @@ void HUDActor::Draw(SceneContext& context) const
         Text(r, 43, 129, L"갈래탄 · Q 뒤 첫 발에 보조 탄 2발", compact ? 22 : 18, Paper, 571);
         Text(r, 43, 166, L"북쪽 신호 · 무료 / 회복 없음 / 두 매복 우회", compact ? 24 : 20, Violet, 571);
         Text(r, 43, 196, L"잔향탄 · Q 뒤 첫 발의 사거리 증가", compact ? 22 : 18, Paper, 571);
+    }
+    if (replies)
+    {
+        Text(r, 43, 102, g.ReplyPostmarks(), compact ? 23 : 20, Accent, 566);
+        Text(r, 43, 140, L"02:40 보급권 · 체력 최대 +30", compact ? 22 : 18, Paper, 566);
+        Text(r, 43, 173, g.chapter.hiddenMail ? std::wstring(L"03:10 금빛 소인 · ") + Villages()[g.ReplyVillage()].name
+            : L"03:10 마지막 발신지 · 주소 증언", compact ? 22 : 18, Paper, 566);
     }
     if (road)
     {
@@ -533,7 +541,7 @@ void HUDActor::Draw(SceneContext& context) const
             Text(r, 43, 153, (g.chapter.hiddenMail ? L"" : L"선택 " + std::to_wstring(g.chapter.heardSignals) + L"/3 · ")
                 + side, compact ? 22 : 18, Success, 393);
     }
-    if (showRune || !g.chapter.enabled)
+    if (!replies && (showRune || !g.chapter.enabled))
     {
         Text(r,
             43,

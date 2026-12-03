@@ -361,7 +361,6 @@ int RunLetterChapterTests()
         g.player.pos = g.ChapterDestinations().primary;
         g.Nearby();
         require(!g.Blocked(g.player.pos) && g.ChapterInteract(), "letter box at the vacant home");
-        g.player.pos = Archive;
         g.player.pos = BossSpawn + Vec{0,150};
         g.Nearby();
         g.UpdateChapter(.01f);
@@ -380,6 +379,22 @@ int RunLetterChapterTests()
         require(g.ChapterInteract() && g.chapter.stage == Stage::Closed, "report both names");
         g.Press(13);
         require(g.panel == Panel::Briefing && g.chapter.hiddenMail && g.chapter.rune == Rune::None, "fresh run after case closes");
+        unsigned villagesSeen = 0;
+        for (unsigned seed = 0; seed < 32; ++seed)
+        {
+            Game mail(seed);
+            mail.StartLetterChapter();
+            mail.chapter.stage = Stage::Replies;
+            const int latest = mail.ReplyVillage();
+            villagesSeen |= 1u << latest;
+            const int old = 3-latest;
+            mail.player.pos = VillageCenter(old);
+            mail.player.hp = 10;
+            const auto& resident = mail.residents[mail.villageRoster[old].front()];
+            require(mail.ReadReplyWitness(resident) && mail.player.hp == 40, "older postmark redeems one ration");
+            require(mail.ReadReplyWitness(resident) && mail.player.hp == 40, "ration cannot be claimed twice");
+        }
+        require(villagesSeen == 6, "both postmark assignments occur across seeds");
         const int shopFights = MeasureRoad(Route::Shop);
         const int nightFights = MeasureRoad(Route::Night);
         require(shopFights > nightFights && nightFights >= 1, "branch-specific combat pacing");
