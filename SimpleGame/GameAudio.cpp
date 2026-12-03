@@ -10,10 +10,12 @@
 
 namespace
 {
-    enum Clip { Exploration, Sentinel, Shot, Dash, Hurt, OpenPanel, Letter, Windup, Count };
+    enum Clip { Exploration, Sentinel, Shot, Dash, Hurt, OpenPanel, Letter, Windup, VillageBell, GlassChime, GardenString, MarketTerminal, TheaterSwitch, HarborEngine, ArchivePage, Count };
     ma_engine engine{};
     ma_sound sounds[Count]{};
     bool loaded[Count]{}, ready = false, first = true, audible = false;
+    float lastVillageSound = -20.f;
+    int lastVillage = -1;
     int music = -1, hp = 0;
     float attack = 0, dash = 0, windup = 0;
     Panel panel = Panel::None;
@@ -27,7 +29,7 @@ namespace
     void ApplyVolume(int clip)
     {
         const bool bgm = clip <= Sentinel;
-        const float gain = bgm ? .25f : (clip == Shot ? .19f : .48f);
+        const float gain = bgm ? .25f : clip >= VillageBell ? .16f : (clip == Shot ? .19f : .48f);
         ma_sound_set_volume(&sounds[clip], gain * levels[bgm ? 0 : 1] / 100.f);
     }
 
@@ -57,7 +59,8 @@ bool GameAudio::Open(const std::filesystem::path& directory, bool offline)
             levels[i] = static_cast<int>(value);
     }
     const wchar_t* files[] = {L"exploration.mp3", L"sentinel.mp3", L"shot.wav", L"dash.wav",
-        L"hurt.wav", L"open.wav", L"letter.wav", L"windup.wav"};
+        L"hurt.wav", L"open.wav", L"letter.wav", L"windup.wav", L"village-bell.wav", L"glass-chime.wav", L"garden-string.wav", L"market-terminal.wav",
+        L"theater-switch.wav", L"harbor-engine.wav", L"archive-page.wav"};
     static_assert(sizeof(files) / sizeof(*files) == Count);
     for (int i = 0; i < Count; ++i)
     {
@@ -93,9 +96,35 @@ void GameAudio::Update(const Game& g, bool focused)
     const int track = loaded[Sentinel] && g.BossInRange() && g.boss.hp > 0 && g.player.hp > 0 ? Sentinel : Exploration;
     if (track != music)
     {
-        if (music >= 0 && loaded[music]) ma_sound_stop(&sounds[music]);
+        if (music >= 0 && loaded[music]) ma_sound_stop_with_fade_in_milliseconds(&sounds[music], 650);
         music = track;
-        Play(track);
+        if (loaded[track])
+        {
+            auto& song = sounds[track];
+            const bool reversing = ma_sound_is_playing(&song) != 0;
+            ma_sound_set_stop_time_in_pcm_frames(&song, UINT64_MAX);
+            ma_sound_set_fade_in_milliseconds(&song, reversing ? -1.f : 0.f, 1.f, 650);
+            ma_sound_start(&song);
+        }
+    }
+    if (focused && g.panel == Panel::None && !g.showSociety && track == Exploration)
+    {
+        const int village = VillageAt(g.player.pos);
+        if (village >= 0 && (village != lastVillage || g.clock < lastVillageSound || g.clock - lastVillageSound >= 9))
+        {
+            const float distance = Length(g.player.pos - VillageCenter(village));
+            if (distance < 480)
+            {
+                const int clip = VillageBell + village;
+                if (loaded[clip])
+                {
+                    ma_sound_set_volume(&sounds[clip], .16f * levels[1] / 100.f * (1.f - distance/480));
+                    Play(clip);
+                }
+                lastVillageSound = g.clock;
+                lastVillage = village;
+            }
+        }
     }
     // A loaded slot can restore HP, timers and chapter stage in one operation.
     if (!first && focused && panel != Panel::ConfirmLoad && panel != Panel::Death)
@@ -146,4 +175,6 @@ void GameAudio::Close()
     ready = false;
     first = true;
     music = -1;
+    lastVillage = -1;
+    lastVillageSound = -20.f;
 }
