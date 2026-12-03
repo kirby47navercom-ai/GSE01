@@ -547,7 +547,7 @@ void HUDActor::Draw(SceneContext& context) const
             43,
             119,
             g.chapter.enabled ? std::wstring(L"룬  ") + LetterChapter::RuneName(g.chapter.rune)
-                                    + (g.chapter.runeReady ? L"  ·  발동 준비" : L"")
+                                    + (g.chapter.preciseRune ? L" · 정밀 강화" : g.chapter.runeReady ? L"  ·  발동 준비" : L"")
             : g.levelOneComplete ? L"TAB  기록"
                                  : L"사냥 " + std::to_wstring(std::min(6, g.farmKills)) + L" / 6   ·   성장 "
                                        + std::to_wstring(g.player.level) + L" / 3",

@@ -127,7 +127,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE " << (chapter.enabled ? 11 : 10) << '\n'
+    out << "PROJECT13_SAVE " << (chapter.enabled ? 12 : 10) << '\n'
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -214,6 +214,11 @@ bool Game::Save(const std::filesystem::path& file) const
     for (const auto& shot : projectiles)
         out << shot.pos.x << ' ' << shot.pos.y << ' ' << shot.direction.x << ' ' << shot.direction.y
             << ' ' << shot.remaining << ' ' << shot.damage << '\n';
+    if (chapter.enabled)
+    {
+        out << "PRECISION " << chapter.preciseRune << '\n';
+        for (const auto& shot : projectiles) out << shot.pierces << ' ' << shot.passedTarget << '\n';
+    }
     out << "END\n";
     out.flush();
     if (!out || out.tellp() > std::streamoff(16 * 1024 * 1024))
@@ -242,7 +247,7 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 11))
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 12))
         {
             return false;
         }
@@ -260,7 +265,7 @@ bool Game::Load(const std::filesystem::path& file)
                 >> next.magnetTime >> next.boss.hp)
             || next.farmKills < 0 || next.farmKills > 1000000 || next.learnedDrops > 15
             || !std::isfinite(next.magnetTime) || next.magnetTime < 0 || next.magnetTime > 12 || next.boss.hp < 0
-            || next.boss.hp > BossMaxHp || (next.levelOneComplete && next.bossAwake && version != 11)
+            || next.boss.hp > BossMaxHp || (next.levelOneComplete && next.bossAwake && version < 11)
             || (next.bossAwake != (next.boss.hp > 0)) || !ReadLife(in, next.player) || next.player.hp <= 0
             || (version >= 5 && next.Blocked(next.player.pos)))
         {
@@ -472,7 +477,7 @@ bool Game::Load(const std::filesystem::path& file)
             int stage = 0, route = 0, rune = 0;
             if (!(in >> magic >> stage >> route >> rune >> next.chapter.runeReady >> next.chapter.hiddenMail
                     >> next.chapter.postboxClue >> next.chapter.heardSignals >> showDeath)
-                || magic != "LETTER_RUN" || stage < 0 || stage > (version == 11 ? static_cast<int>(Stage::Closed) : 4) || route < 0 || route > 2 || rune != route
+                || magic != "LETTER_RUN" || stage < 0 || stage > (version >= 11 ? static_cast<int>(Stage::Closed) : 4) || route < 0 || route > 2 || rune != route
                 || ((stage < 2) != (route == 0)) || (next.chapter.runeReady && !rune) || (next.bossAwake && stage != 2 && stage != static_cast<int>(Stage::Twins))
                 || (next.levelOneComplete != (stage >= 4)) || next.chapter.heardSignals < 0
                 || next.chapter.heardSignals > 3 || (stage < 2 && next.chapter.heardSignals != 0)
@@ -500,7 +505,7 @@ bool Game::Load(const std::filesystem::path& file)
             for (auto& echo : next.echoes)
             {
                 int cause = 0;
-                if (!(in >> cause >> rune >> route) || cause < 0 || cause > (version == 11 ? static_cast<int>(Cause::Gemini) : 4) || route < 0 || route > 2 || rune != route
+                if (!(in >> cause >> rune >> route) || cause < 0 || cause > (version >= 11 ? static_cast<int>(Cause::Gemini) : 4) || route < 0 || route > 2 || rune != route
                     || !next.ChapterAllows(echo.memory.pos) || echo.memory.hp != 0)
                 {
                     return false;
@@ -529,7 +534,7 @@ bool Game::Load(const std::filesystem::path& file)
         if (version >= 8 && version != 10 && (!(in >> magic >> showBriefing) || magic != "BRIEFING"
                 || (showBriefing && (showDeath || next.chapter.stage != LetterChapter::Stage::Letter))))
             return false;
-        if (version == 11)
+        if (version >= 11)
         {
             if (!(in >> magic >> next.chapter.address >> next.chapter.forwarded) || magic != "REPLIES"
                 || next.chapter.address < -1 || next.chapter.address >= HomesPerVillage
@@ -552,6 +557,15 @@ bool Game::Load(const std::filesystem::path& file)
                     || shot.damage < 1 || shot.damage > 148) return false;
                 next.projectiles.push_back(shot);
             }
+        }
+        if (version >= 12)
+        {
+            if (!(in >> magic >> next.chapter.preciseRune) || magic != "PRECISION" ||
+                (next.chapter.preciseRune && !next.chapter.runeReady)) return false;
+            for (auto& shot : next.projectiles)
+                if (!(in >> shot.pierces >> shot.passedTarget) || shot.passedTarget < 0 ||
+                    (shot.pierces && shot.passedTarget) || ((shot.pierces || shot.passedTarget) &&
+                    next.chapter.rune != LetterChapter::Rune::Return)) return false;
         }
         if (!(in >> magic) || magic != "END")
         {

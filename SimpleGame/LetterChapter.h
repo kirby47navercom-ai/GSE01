@@ -38,7 +38,7 @@ namespace LetterChapter
         Stage stage = Stage::Letter;
         Route route = Route::None;
         Rune rune = Rune::None;
-        bool runeReady = false;
+        bool runeReady = false, preciseRune = false;
         bool postboxClue = false;
         bool hiddenMail = false; // Archive/appearance unlock, never a stat bonus.
         int heardSignals = 0;

@@ -281,6 +281,17 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
     }
 }
 
+bool Game::EvadesHit()
+{
+    if (invulnerable <= 0) return false;
+    if (dashCooldown > .85f && chapter.rune != LetterChapter::Rune::None && !chapter.preciseRune)
+    {
+        chapter.preciseRune = chapter.runeReady = true;
+        Notice(chapter.rune == LetterChapter::Rune::Return ? L"정밀 회피 · 다음 잔향탄 관통" : L"정밀 회피 · 다음 갈래탄 광폭 확산");
+    }
+    return true;
+}
+
 void Game::Attack()
 {
     if (attackCooldown > 0 || dash > 0)
@@ -305,18 +316,20 @@ void Game::Attack()
         if (chapter.rune == LetterChapter::Rune::Return)
         {
             projectiles.back().remaining = ShotRange * 1.5f;
+            projectiles.back().pierces = chapter.preciseRune;
         }
         else if (chapter.rune == LetterChapter::Rune::Split && projectiles.size() <= 62)
         {
             const Vec side{-shotDirection.y, shotDirection.x};
-            for (float offset : {-.14f, .14f})
+            const float spread = chapter.preciseRune ? .32f : .14f;
+            for (float offset : {-spread, spread})
             {
                 projectiles.push_back({player.pos, Unit(shotDirection + side * offset), ShotRange, player.power / 2});
             }
         }
         else if (chapter.rune == LetterChapter::Rune::Split)
             return; // Keep the charge until both side shots fit.
-        chapter.runeReady = false;
+        chapter.runeReady = chapter.preciseRune = false;
     }
 }
 
@@ -439,7 +452,7 @@ void Game::Update(float dt)
                 if (e.windup <= 0)
                 {
                     e.cooldown = 1.15f;
-                    if (e.aimResident < 0 && !InTown(player.pos) && Length(player.pos - e.aim) < 76 && invulnerable <= 0)
+                    if (e.aimResident < 0 && !InTown(player.pos) && Length(player.pos - e.aim) < 76 && !EvadesHit())
                     {
                         player.hp -= 18;
                         invulnerable = .55f;

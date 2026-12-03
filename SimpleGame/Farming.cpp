@@ -196,55 +196,44 @@ void Game::UpdateProjectiles(float dt)
     {
         const float travel = (std::min)(projectile.remaining, 720.f * dt);
         const Vec next = projectile.pos + projectile.direction * travel;
-        float first = TraceWall(projectile.pos, next, 4);
-        Enemy* target = nullptr;
-        const auto consider = [&](Enemy& enemy)
+        const float wall = TraceWall(projectile.pos, next, 4);
+        struct Contact { float t = 2; Enemy* enemy = nullptr; int id = 0; };
+        Contact first, second;
+        const auto consider = [&](Enemy& enemy, int id)
         {
-            if (enemy.hp <= 0)
-            {
-                return;
-            }
+            if (enemy.hp <= 0 || projectile.passedTarget == id) return;
             const float t = SegmentEnemy(projectile.pos, next, enemy.pos);
-            if (t <= 1 && t < first)
-            {
-                first = t;
-                target = &enemy;
-            }
+            if (t > 1 || t >= wall) return;
+            if (t < first.t) { second = first; first = {t, &enemy, id}; }
+            else if (t < second.t) second = {t, &enemy, id};
         };
         for (const auto& cell : active)
         {
-            for (auto& enemy : chunks.at(cell).enemies)
-            {
-                consider(enemy);
-            }
+            auto& enemies = chunks.at(cell).enemies;
+            const int base = 1024 + ((cell.first + 1002) * 2005 + cell.second + 1002) * 2;
+            for (int i = 0; i < static_cast<int>(enemies.size()); ++i) consider(enemies[i], base+i);
         }
-        if (bossAwake)
-        {
-            consider(boss);
-        }
-        VisitNearbyResidents((projectile.pos + next) * .5f, travel * .5f + 18.f, [&](Resident& npc, int)
+        if (bossAwake) consider(boss, 1);
+        VisitNearbyResidents((projectile.pos + next) * .5f, travel * .5f + 18.f, [&](Resident& npc, int index)
         {
             if (pkMode || npc.hostility > 0 || (npc.intent == Intent::Raid && !InTown(npc.body.pos)))
-                consider(npc.body);
+                consider(npc.body, 2 + index);
         });
         projectile.lastTravel = travel;
         projectile.pos = next;
         projectile.remaining -= travel;
-        if (first <= 1)
+        if (wall <= 1) projectile.remaining = 0;
+        for (const auto& contact : {first, second})
         {
-            projectile.remaining = 0;
-            if (target)
-            {
-                const int previousHp = target->hp;
-                Hit(*target, projectile.damage);
-                if (target->hp < previousHp)
-                    player.hits = (std::min)(1000000, player.hits + 1);
-                if (panel != Panel::None)
-                {
-                    projectiles.clear();
-                    return;
-                }
-            }
+            if (!contact.enemy) break;
+            const int previousHp = contact.enemy->hp;
+            Hit(*contact.enemy, projectile.damage);
+            const bool damaged = contact.enemy->hp < previousHp;
+            if (damaged) player.hits = (std::min)(1000000, player.hits + 1);
+            if (panel != Panel::None) { projectiles.clear(); return; }
+            if (!damaged || !projectile.pierces) { projectile.remaining = 0; break; }
+            projectile.pierces = false;
+            projectile.passedTarget = contact.id;
         }
     }
     projectiles.erase(std::remove_if(projectiles.begin(),
@@ -373,7 +362,7 @@ void Game::UpdateBoss(float dt)
             const Vec offset{LetterChapter::TwinOffset, 0};
             const bool struck = twins ? (Length(delta - offset) < LetterChapter::TwinRadius ||
                 Length(delta + offset) < LetterChapter::TwinRadius) : Length(delta) < BossWaveRadius;
-            if (struck && invulnerable <= 0)
+            if (struck && !EvadesHit())
             {
                 player.hp = (std::max)(0, player.hp - 32);
                 invulnerable = .7f;

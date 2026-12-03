@@ -230,11 +230,11 @@ int RunLetterChapterTests()
             std::string legacy6, legacy7, line;
             while (std::getline(current, line))
             {
-                if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0 && line.rfind("REPLIES ", 0) != 0)
+                if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0 && line.rfind("REPLIES ", 0) != 0 && line.rfind("PRECISION ", 0) != 0)
                 {
-                    legacy7 += (line == "PROJECT13_SAVE 11" ? "PROJECT13_SAVE 7" : line) + "\n";
+                    legacy7 += (line == "PROJECT13_SAVE 12" ? "PROJECT13_SAVE 7" : line) + "\n";
                     if (line.rfind("SENTINEL ", 0) != 0)
-                        legacy6 += (line == "PROJECT13_SAVE 11" ? "PROJECT13_SAVE 6" : line) + "\n";
+                        legacy6 += (line == "PROJECT13_SAVE 12" ? "PROJECT13_SAVE 6" : line) + "\n";
                 }
             }
             current.close();
@@ -299,7 +299,7 @@ int RunLetterChapterTests()
             const int before = dodge.player.hp;
             dodge.Press('q');
             dodge.Update(1.f / 60);
-            require(dodge.player.hp == before && dodge.chapter.recovery > 0 && dodge.dash > 0,
+            require(dodge.chapter.preciseRune && dodge.player.hp == before && dodge.chapter.recovery > 0 && dodge.dash > 0,
                 "Q avoids the wave while still inside its radius");
             for (float offset : {BossWaveRadius - 1.f, BossWaveRadius, BossWaveRadius + 1.f})
             {

@@ -510,7 +510,7 @@ void Game::UpdateResidents(float dt)
             && (!InTown(player.pos) || npc.hostility > 0) && ClearPath(npc.body.pos, player.pos))
         {
             npc.timer = 1;
-            if (invulnerable <= 0)
+            if (!EvadesHit())
             {
                 const int stolen = (std::min)(3, player.shards);
                 player.shards -= stolen;

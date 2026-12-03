@@ -218,6 +218,8 @@ struct Projectile
     int damage = 24;
     uint64_t actorId = 0;
     float lastTravel = 0;
+    bool pierces = false;
+    int passedTarget = 0;
 };
 
 struct Chunk
@@ -250,6 +252,7 @@ public:
     void Interact();
     void RequestLoad();
     void RequestSave();
+    bool EvadesHit();
     void Die(LetterChapter::Cause cause = LetterChapter::Cause::Unknown);
     int ReplyVillage() const;
     std::wstring ReplyPostmarks() const;
