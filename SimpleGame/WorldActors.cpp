@@ -313,6 +313,25 @@ void RingActor::Draw(SceneContext& c) const
 
 void TelegraphActor::Draw(SceneContext& c) const
 {
+    if (seal)
+    {
+        const Vec p = WorldPosition();
+        const auto ink = seal == 1 ? Gold : Cyan;
+        const float gap = impact ? 0.f : 1.25f - .95f * progress;
+        ScenePainter painter(c);
+        Vec last = p + Vec{std::cos(gap),std::sin(gap)} * radius;
+        for (int i = 1; i <= 24; ++i)
+        {
+            const float angle = gap + (6.2831853f - 2 * gap) * i / 24;
+            const Vec end = p + Vec{std::cos(angle),std::sin(angle)} * radius;
+            painter.GroundLine(last, end, impact ? 5.f : 3.f, ink, 1.4f);
+            last = end;
+        }
+        // One bar and a cross remain distinguishable when the two colors look alike.
+        painter.GroundLine(p - Vec{10,0}, p + Vec{10,0}, 3, ink, 2);
+        if (seal == 2) painter.GroundLine(p - Vec{0,10}, p + Vec{0,10}, 3, ink, 2);
+        return;
+    }
     if (c.renderer->InWorld3D())
     {
         const Vec p = WorldPosition();

@@ -258,9 +258,11 @@ void GameScene::Sync()
             warning.layer = RenderLayer::GroundEffects;
             warning.position = game.boss.aim - game.boss.pos;
             warning.radius = BossWaveRadius;
+            warning.seal = 0;
             if (game.chapter.stage == LetterChapter::Stage::Twins)
             {
                 warning.radius = LetterChapter::TwinRadius;
+                warning.seal = game.chapter.stampStep == 2 ? 2 : 1;
             }
             if (game.chapter.stage == LetterChapter::Stage::Twins && game.chapter.stampStep == 0)
             {
@@ -269,9 +271,24 @@ void GameScene::Sync()
                 twin.layer = warning.layer;
                 twin.position = warning.position + Vec{2 * LetterChapter::TwinOffset, 0};
                 twin.radius = warning.radius;
+                twin.seal = 2;
                 twin.progress = std::clamp(1.f - game.boss.windup / 1.1f, 0.f, 1.f);
             }
             warning.progress = std::clamp(1.f - game.boss.windup / (game.chapter.stampStep == 2 ? .58f : 1.1f), 0.f, 1.f);
+        }
+    }
+    if (game.chapter.stage == LetterChapter::Stage::Twins && game.chapter.impactTime > 0)
+    {
+        for (int seal : {1,2})
+        {
+            if (game.chapter.impactSeal && game.chapter.impactSeal != seal) continue;
+            auto& stamp = Keep<TelegraphActor>(*world, seal == 1 ? "stamp-left" : "stamp-right");
+            stamp.layer = RenderLayer::GroundEffects;
+            stamp.position = game.chapter.impactAim;
+            if (!game.chapter.impactSeal) stamp.position.x += (seal == 1 ? -1 : 1) * LetterChapter::TwinOffset;
+            stamp.radius = LetterChapter::TwinRadius;
+            stamp.seal = seal;
+            stamp.impact = true;
         }
     }
     for (auto& projectile : game.projectiles)

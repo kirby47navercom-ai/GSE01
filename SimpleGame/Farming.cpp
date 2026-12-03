@@ -335,6 +335,7 @@ void Game::CheckLevelOne()
 
 void Game::UpdateBoss(float dt)
 {
+    chapter.impactTime = (std::max)(0.f, chapter.impactTime - dt);
     if (!BossInRange())
     {
         return;
@@ -359,6 +360,12 @@ void Game::UpdateBoss(float dt)
                 chapter.recovery = boss.cooldown;
             }
             const bool twins = chapter.stage == LetterChapter::Stage::Twins;
+            if (twins)
+            {
+                chapter.impactAim = boss.aim;
+                chapter.impactSeal = chapter.stampStep;
+                chapter.impactTime = .13f;
+            }
             const Vec delta = player.pos - boss.aim;
             const Vec offset{LetterChapter::TwinOffset, 0};
             const bool struck = chapter.stampStep ? Length(delta) < LetterChapter::TwinRadius : twins ? (Length(delta - offset) < LetterChapter::TwinRadius ||

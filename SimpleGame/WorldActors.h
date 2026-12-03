@@ -134,6 +134,8 @@ class TelegraphActor : public Actor
 public:
     using Actor::Actor;
     float radius = 76, progress = 0;
+    int seal = 0;
+    bool impact = false;
     void Draw(SceneContext& context) const override;
 };
 
