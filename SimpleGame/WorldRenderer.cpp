@@ -18,6 +18,29 @@ WorldRenderer::WorldRenderer(const std::filesystem::path& directory, Renderer& o
     {
         return;
     }
+    const auto cache = [](GLuint shader, Uniforms& uniforms)
+    {
+        uniforms.Surface = glGetUniformLocation(shader, "u_Surface");
+        uniforms.FlipUV = glGetUniformLocation(shader, "u_FlipUV");
+        uniforms.AlphaCutoff = glGetUniformLocation(shader, "u_AlphaCutoff");
+        uniforms.Skinned = glGetUniformLocation(shader, "u_Skinned");
+        uniforms.Poses = glGetUniformLocation(shader, "u_Poses");
+        uniforms.Textured = glGetUniformLocation(shader, "u_Textured");
+        uniforms.BaseColor = glGetUniformLocation(shader, "u_BaseColor");
+        uniforms.Light = glGetUniformLocation(shader, "u_Light");
+        uniforms.ViewProjection = glGetUniformLocation(shader, "u_ViewProjection");
+        uniforms.ShadowsEnabled = glGetUniformLocation(shader, "u_ShadowsEnabled");
+        uniforms.HDR = glGetUniformLocation(shader, "u_HDR");
+        uniforms.Dream = glGetUniformLocation(shader, "u_Dream");
+        uniforms.Clock = glGetUniformLocation(shader, "u_Clock");
+        uniforms.PostalLamps = glGetUniformLocation(shader, "u_PostalLamps[0]");
+        uniforms.Detail = glGetUniformLocation(shader, "u_Detail");
+        uniforms.Environment = glGetUniformLocation(shader, "u_Environment");
+        uniforms.HasEnvironment = glGetUniformLocation(shader, "u_HasEnvironment");
+        uniforms.Shadow = glGetUniformLocation(shader, "u_Shadow");
+    };
+    cache(program, lit);
+    cache(shadowProgram, depth);
     std::array<std::vector<Vertex>, 4> vertices;
     const uint32_t counts[] = {36, 288, 1152, 288};
     const auto cachePath = directory.parent_path() / L"Cache" / L"world-primitives-v1.mesh";
@@ -352,16 +375,16 @@ void WorldRenderer::LoadCharacters(const std::filesystem::path& directory, Rende
 
 void WorldRenderer::DrawPeople(RenderStats& stats, bool batching, bool transparent, bool shadow)
 {
-    const GLuint shader = shadow ? shadowProgram : program;
-    const GLint surface = shadow ? -1 : glGetUniformLocation(shader, "u_Surface");
-    glUniform1i(glGetUniformLocation(shader, "u_FlipUV"), 1);
-    glUniform1f(glGetUniformLocation(shader, "u_AlphaCutoff"), .45f);
+    const auto& uniform = shadow ? depth : lit;
+    const GLint surface = shadow ? -1 : uniform.Surface;
+    glUniform1i(uniform.FlipUV, 1);
+    glUniform1f(uniform.AlphaCutoff, .45f);
     for (size_t sex = 0; sex < 3; ++sex)
     {
         const auto& visible = people[sex + (transparent ? 3 : 0)];
         if (visible.empty()) continue;
-        glUniform1i(glGetUniformLocation(shader, "u_Skinned"), sex < 2);
-        glUniform1i(glGetUniformLocation(shader, "u_Poses"), 2);
+        glUniform1i(uniform.Skinned, sex < 2);
+        glUniform1i(uniform.Poses, 2);
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, sex < 2 ? poseTextures[sex] : 0);
         for (const auto& mesh : characters[sex])
@@ -371,15 +394,15 @@ void WorldRenderer::DrawPeople(RenderStats& stats, bool batching, bool transpare
                 BindDetail(mesh.detail);
                 glUniform2f(surface, mesh.roughness, mesh.metallic);
             }
-            glUniform1i(glGetUniformLocation(shader, "u_Textured"), mesh.texture != 0);
-            glUniform1i(glGetUniformLocation(shader, "u_BaseColor"), 1);
+            glUniform1i(uniform.Textured, mesh.texture != 0);
+            glUniform1i(uniform.BaseColor, 1);
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, mesh.texture);
             DrawBatch(mesh, visible, stats, batching);
         }
     }
-    glUniform1i(glGetUniformLocation(shader, "u_Textured"), 0);
-    glUniform1i(glGetUniformLocation(shader, "u_Skinned"), 0);
+    glUniform1i(uniform.Textured, 0);
+    glUniform1i(uniform.Skinned, 0);
     if (!shadow)
     {
         BindDetail(0);
@@ -589,7 +612,7 @@ void WorldRenderer::DrawBatch(const Mesh& mesh, const std::vector<Item>& data, R
     }
 }
 
-void WorldRenderer::Draw(RenderStats& stats, bool batching, bool hdr, bool performanceMode)
+void WorldRenderer::Draw(RenderStats& stats, bool batching, bool hdr, bool performanceMode, const GLuint* timestamps)
 {
     GLint target = 0, viewport[4]{};
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
@@ -599,14 +622,15 @@ void WorldRenderer::Draw(RenderStats& stats, bool batching, bool hdr, bool perfo
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
+    if (timestamps) glQueryCounter(timestamps[0], GL_TIMESTAMP);
     if (!performanceMode)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);
         glViewport(0, 0, 1024, 1024);
         glClear(GL_DEPTH_BUFFER_BIT);
         glUseProgram(shadowProgram);
-        glUniform1i(glGetUniformLocation(shadowProgram, "u_Textured"), 0);
-        glUniformMatrix4fv(glGetUniformLocation(shadowProgram, "u_Light"), 1, GL_FALSE, light.v.data());
+        glUniform1i(depth.Textured, 0);
+        glUniformMatrix4fv(depth.Light, 1, GL_FALSE, light.v.data());
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(2, 4);
         const size_t beforeShadow = stats.worldCalls;
@@ -621,36 +645,37 @@ void WorldRenderer::Draw(RenderStats& stats, bool batching, bool hdr, bool perfo
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     }
+    if (timestamps) glQueryCounter(timestamps[1], GL_TIMESTAMP);
     glClear(GL_DEPTH_BUFFER_BIT);
     glUseProgram(program);
-    glUniformMatrix4fv(glGetUniformLocation(program, "u_ViewProjection"), 1, GL_FALSE, view.v.data());
-    glUniformMatrix4fv(glGetUniformLocation(program, "u_Light"), 1, GL_FALSE, light.v.data());
-    glUniform1i(glGetUniformLocation(program, "u_ShadowsEnabled"), !performanceMode);
-    glUniform1i(glGetUniformLocation(program, "u_HDR"), hdr);
-    glUniform1i(glGetUniformLocation(program, "u_Dream"), dreamWorld);
-    glUniform1f(glGetUniformLocation(program, "u_Clock"), worldClock);
+    glUniformMatrix4fv(lit.ViewProjection, 1, GL_FALSE, view.v.data());
+    glUniformMatrix4fv(lit.Light, 1, GL_FALSE, light.v.data());
+    glUniform1i(lit.ShadowsEnabled, !performanceMode);
+    glUniform1i(lit.HDR, hdr);
+    glUniform1i(lit.Dream, dreamWorld);
+    glUniform1f(lit.Clock, worldClock);
     const GLfloat lamps[] = {LetterChapter::Sender.x - cameraX, LetterChapter::Sender.y - cameraZ,
         LetterChapter::Shop.x - cameraX, LetterChapter::Shop.y - cameraZ,
         LetterChapter::Night.x - cameraX, LetterChapter::Night.y - cameraZ};
-    glUniform2fv(glGetUniformLocation(program, "u_PostalLamps[0]"), 3, lamps);
-    glUniform1i(glGetUniformLocation(program, "u_Detail"), 3);
-    glUniform1i(glGetUniformLocation(program, "u_Environment"), 4);
-    glUniform1i(glGetUniformLocation(program, "u_HasEnvironment"), streetReflection != 0 && !performanceMode);
+    glUniform2fv(lit.PostalLamps, 3, lamps);
+    glUniform1i(lit.Detail, 3);
+    glUniform1i(lit.Environment, 4);
+    glUniform1i(lit.HasEnvironment, streetReflection != 0 && !performanceMode);
     glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, streetReflection);
-    glUniform2f(glGetUniformLocation(program, "u_Surface"), .75f, 0);
+    glUniform2f(lit.Surface, .75f, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, shadowTexture);
-    glUniform1i(glGetUniformLocation(program, "u_Shadow"), 0);
-    glUniform1i(glGetUniformLocation(program, "u_BaseColor"), 1);
-    glUniform1i(glGetUniformLocation(program, "u_Textured"), 0);
+    glUniform1i(lit.Shadow, 0);
+    glUniform1i(lit.BaseColor, 1);
+    glUniform1i(lit.Textured, 0);
     for (size_t i = 0; i < 4; ++i)
     {
         DrawBatch(meshes[i], batches[i], stats, batching);
     }
     DrawPeople(stats, batching, false, false);
     DrawModelAssets(stats, batching, false, false);
-    glUniform1i(glGetUniformLocation(program, "u_Textured"), 0);
+    glUniform1i(lit.Textured, 0);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);

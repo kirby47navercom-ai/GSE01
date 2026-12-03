@@ -167,6 +167,7 @@ Renderer::Renderer(const std::filesystem::path& directory)
 
 Renderer::~Renderer()
 {
+    if (timestamps[0]) glDeleteQueries(5, timestamps);
     world.reset();
     glDeleteRenderbuffers(1, &sceneDepth);
     for (const auto& entry : textCache)
@@ -253,7 +254,8 @@ void Renderer::EndWorld3D()
 {
     if (worldActive)
     {
-        world->Draw(stats, batching, scenePass, performanceMode);
+        world->Draw(stats, batching, scenePass, performanceMode, samplingGpu ? timestamps : nullptr);
+        if (samplingGpu) glQueryCounter(timestamps[2], GL_TIMESTAMP);
     }
     worldActive = false;
 }
@@ -457,6 +459,12 @@ void Renderer::EndScene()
     EndWorld3D();
     Flush();
     uiPass = true;
+    if (samplingGpu)
+    {
+        glQueryCounter(timestamps[3], GL_TIMESTAMP);
+        pendingGpuFrame = profileFrame;
+        if (!scenePass) glQueryCounter(timestamps[4], GL_TIMESTAMP);
+    }
     if (!scenePass)
     {
         return;
@@ -504,6 +512,7 @@ void Renderer::EndScene()
     glActiveTexture(GL_TEXTURE0);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (samplingGpu) glQueryCounter(timestamps[4], GL_TIMESTAMP);
     scenePass = false; // Subsequent HUD/text rendering stays in display-referred sRGB.
 }
 
@@ -907,6 +916,23 @@ void Renderer::Begin(Color background, bool renderWorld)
 {
     worldActive = false;
     stats = {};
+    if (pendingGpuFrame)
+    {
+        GLint available = 0;
+        glGetQueryObjectiv(timestamps[4], GL_QUERY_RESULT_AVAILABLE, &available);
+        if (available)
+        {
+            GLuint64 times[5];
+            for (int i = 0; i < 5; ++i) glGetQueryObjectui64v(timestamps[i], GL_QUERY_RESULT, &times[i]);
+            stats.gpuSampleFrame = pendingGpuFrame;
+            stats.gpuShadowMs = (times[1]-times[0]) / 1.e6;
+            stats.gpuWorldMs = (times[2]-times[1]) / 1.e6;
+            stats.gpuPostMs = (times[4]-times[3]) / 1.e6;
+            pendingGpuFrame = 0;
+        }
+    }
+    samplingGpu = renderWorld && profileFrame && profileFrame % 30 == 0 && !pendingGpuFrame && world && world->Ready();
+    if (samplingGpu && !timestamps[0]) glGenQueries(5, timestamps);
     uiPass = !renderWorld;
     drawOrigin = {0, 0};
     instances.clear();

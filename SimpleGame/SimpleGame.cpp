@@ -143,7 +143,9 @@ namespace
         static unsigned frames = 0;
         const double interval = std::chrono::duration<double>(start - previous).count();
         previous = start;
+        renderer->profileFrame = profileLog.is_open() ? frameNumber + 1 : 0;
         scene->Draw(static_cast<float>(accumulator * 60));
+        renderer->profileFrame = 0;
         const auto swapStart = std::chrono::steady_clock::now();
         glfwSwapBuffers(window);
         const auto drawEnd = std::chrono::steady_clock::now();
@@ -232,7 +234,8 @@ namespace
                        << std::chrono::duration<double, std::milli>(drawEnd - swapStart).count() << ','
                        << (game.chapter.enabled ? static_cast<int>(game.chapter.stage) : -1) << ','
                        << static_cast<int>(game.chapter.route) << ',' << game.residentQueries << ','
-                       << game.residentCandidates << '\n';
+                       << game.residentCandidates << ',' << stats.gpuSampleFrame << ',' << stats.gpuShadowMs
+                       << ',' << stats.gpuWorldMs << ',' << stats.gpuPostMs << '\n';
             if (frameNumber % 120 == 0)
             {
                 profileLog.flush();
@@ -719,7 +722,7 @@ int main(int argc, char** argv)
         profileLog.imbue(std::locale::classic());
         profileLog << std::fixed << std::setprecision(4);
         profileLog
-            << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow,update_ms,monitor_ms,update_steps,submit_ms,swap_ms,chapter_stage,chapter_route,resident_queries_last_step,resident_candidates_last_step\n";
+            << "frame,frame_ms,fps,cpu_draw_swap_ms,previous_log_ms,draw_calls,world,post,ui,instances,triangles,instance_bytes,max_batch,material_breaks,capacity_breaks,explicit_flushes,immediate_flushes,text_hits,text_misses,text_evictions,mesh_creates,batching,console_log,post_enabled,bloom,edge_blur,panel,player_x,player_y,active_chunks,debug_overlay,seed,window_width,window_height,character_art,exposure,shadow,update_ms,monitor_ms,update_steps,submit_ms,swap_ms,chapter_stage,chapter_route,resident_queries_last_step,resident_candidates_last_step,gpu_sample_frame,gpu_shadow_ms,gpu_world_ms,gpu_post_ms\n";
         std::ofstream metadata(logDirectory / (sessionName + L".txt"));
         metadata << "schema=4\nimplementation=world3d-instanced-v1\nbuild=" << __DATE__ << ' ' << __TIME__
                  << "\nwindow_backend=GLFW\nglfw_version=" << glfwGetVersionString()

@@ -37,6 +37,8 @@ struct Sprite
 
 struct RenderStats
 {
+    uint64_t gpuSampleFrame = 0;
+    double gpuShadowMs = 0, gpuWorldMs = 0, gpuPostMs = 0;
     size_t worldCalls = 0, postCalls = 0, uiCalls = 0;
     size_t shadowCalls = 0; // Subset of worldCalls, never added twice to the total.
     size_t instances = 0, triangles = 0, uploadBytes = 0;
@@ -113,6 +115,7 @@ public:
     void SetOutputFramebuffer(GLuint framebuffer) { outputFramebuffer = framebuffer; }
     PostSettings post;
     bool batching = true;
+    uint64_t profileFrame = 0;
     bool performanceMode = false;
     std::string meshCacheStatus;
     const Sprite& LoadSprite(const std::filesystem::path& file, bool trim = true,
@@ -173,6 +176,9 @@ private:
     TextImage MakeText(const std::wstring& text, int size, int maxWidth);
     bool CreateTarget(GLuint& fbo, GLuint& texture, int w, int h);
     void ResizeTargets(int width, int height);
+    GLuint timestamps[5]{};
+    uint64_t pendingGpuFrame = 0;
+    bool samplingGpu = false;
     void PostPass(GLuint destination, GLuint source, int mode, float dx = 0, float dy = 0);
     void DrawTexture(
         GLuint texture, int mode, float x, float y, float w, float h, Color tint, bool flip, float emission);

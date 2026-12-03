@@ -589,12 +589,12 @@ bool WorldRenderer::CharacterAsset(
 
 void WorldRenderer::DrawModelAssets(RenderStats& stats, bool batching, bool transparent, bool shadow)
 {
-    const GLuint shader = shadow ? shadowProgram : program;
-    const GLint surface = shadow ? -1 : glGetUniformLocation(shader, "u_Surface");
-    glUniform1i(glGetUniformLocation(shader, "u_Skinned"), 1);
-    glUniform1i(glGetUniformLocation(shader, "u_FlipUV"), 0);
-    glUniform1i(glGetUniformLocation(shader, "u_Poses"), 2);
-    glUniform1i(glGetUniformLocation(shader, "u_BaseColor"), 1);
+    const auto& uniform = shadow ? depth : lit;
+    const GLint surface = shadow ? -1 : uniform.Surface;
+    glUniform1i(uniform.Skinned, 1);
+    glUniform1i(uniform.FlipUV, 0);
+    glUniform1i(uniform.Poses, 2);
+    glUniform1i(uniform.BaseColor, 1);
     for (const auto& entry : modelAssets)
     {
         const auto& asset = entry.second;
@@ -607,13 +607,13 @@ void WorldRenderer::DrawModelAssets(RenderStats& stats, bool batching, bool tran
             }
             if (!bound)
             {
-                glUniform1i(glGetUniformLocation(shader, "u_Skinned"), asset.usesPose);
+                glUniform1i(uniform.Skinned, asset.usesPose);
                 glActiveTexture(GL_TEXTURE2);
                 glBindTexture(GL_TEXTURE_2D, asset.poseTexture);
                 bound = true;
             }
-            glUniform1i(glGetUniformLocation(shader, "u_Textured"), part.mesh.texture != 0);
-            glUniform1f(glGetUniformLocation(shader, "u_AlphaCutoff"), part.material.alphaCutoff);
+            glUniform1i(uniform.Textured, part.mesh.texture != 0);
+            glUniform1f(uniform.AlphaCutoff, part.material.alphaCutoff);
             if (!shadow)
             {
                 BindDetail(part.mesh.detail);
@@ -624,10 +624,10 @@ void WorldRenderer::DrawModelAssets(RenderStats& stats, bool batching, bool tran
             DrawBatch(part.mesh, part.items[transparent ? 1 : 0], stats, batching);
         }
     }
-    glUniform1i(glGetUniformLocation(shader, "u_Textured"), 0);
-    glUniform1i(glGetUniformLocation(shader, "u_Skinned"), 0);
-    glUniform1i(glGetUniformLocation(shader, "u_FlipUV"), 1);
-    glUniform1f(glGetUniformLocation(shader, "u_AlphaCutoff"), .45f);
+    glUniform1i(uniform.Textured, 0);
+    glUniform1i(uniform.Skinned, 0);
+    glUniform1i(uniform.FlipUV, 1);
+    glUniform1f(uniform.AlphaCutoff, .45f);
     if (!shadow)
     {
         BindDetail(0);

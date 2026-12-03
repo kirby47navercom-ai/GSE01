@@ -37,10 +37,32 @@ public:
         const std::string& clip, float seconds, Color tint, float travelled);
     bool CharacterAsset(int appearanceId, World3D::V3 position, float height, float yaw,
         const std::string& clip, float seconds, Color tint);
-    void Draw(RenderStats& stats, bool batching, bool hdr, bool performanceMode);
+    void Draw(RenderStats& stats, bool batching, bool hdr, bool performanceMode, const GLuint* timestamps);
     Point Project(float x, float z, float height) const;
 
 private:
+    struct Uniforms
+    {
+        GLint Surface = -1;
+        GLint FlipUV = -1;
+        GLint AlphaCutoff = -1;
+        GLint Skinned = -1;
+        GLint Poses = -1;
+        GLint Textured = -1;
+        GLint BaseColor = -1;
+        GLint Light = -1;
+        GLint ViewProjection = -1;
+        GLint ShadowsEnabled = -1;
+        GLint HDR = -1;
+        GLint Dream = -1;
+        GLint Clock = -1;
+        GLint PostalLamps = -1;
+        GLint Detail = -1;
+        GLint Environment = -1;
+        GLint HasEnvironment = -1;
+        GLint Shadow = -1;
+    } lit, depth;
+
     struct Mesh
     {
         GLuint vao = 0, vbo = 0, texture = 0, skinVbo = 0, indexBuffer = 0;
