@@ -890,7 +890,15 @@ void Game::Press(unsigned char input)
     }
     if (panel == Panel::Archive)
     {
-        if (chapter.enabled && key >= '1' && key <= '4')
+        if (chapter.enabled && key == 'm' && selectedEcho >= 0 && selectedEcho < static_cast<int>(echoes.size()))
+        {
+            const Vec at = echoes[selectedEcho].memory.pos;
+            if (deathWaypoint && deathWaypoint->x == at.x && deathWaypoint->y == at.y)
+                deathWaypoint.reset();
+            else deathWaypoint = at;
+            return;
+        }
+        if (chapter.enabled && key >= '1'  && key <= '4')
         {
             const int index = archivePage * 4 + key - '1';
             if (index < static_cast<int>(echoes.size()))

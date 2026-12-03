@@ -346,6 +346,7 @@ public:
     std::wstring slotStatus;
     std::array<bool, 256> keys{};
     bool dream = false, secretFound = false, rescued = false, fought = false, exchanged = false;
+    std::optional<Vec> deathWaypoint;
     int hope = 0, selectedEcho = -1, archivePage = 0, journalPage = 0;
     int societyPage = 0;
     float clock = 0, attack = 0, attackCooldown = 0, invulnerable = 0, dash = 0, dashCooldown = 0;

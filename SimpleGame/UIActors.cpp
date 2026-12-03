@@ -453,6 +453,14 @@ void MinimapActor::Draw(SceneContext& context) const
         }
         else destination(game.boss.pos, Danger);
     }
+    if (game.deathWaypoint)
+    {
+        const Vec delta = (*game.deathWaypoint - game.player.pos) * .10f;
+        const Vec offset = Length(delta) > radius - 9 ? Unit(delta) * (radius - 9) : delta;
+        const Point at{cx + offset.x, cy + offset.y};
+        r->Line({at.x-4, at.y-4}, {at.x+4, at.y+4}, 2, Danger);
+        r->Line({at.x-4, at.y+4}, {at.x+4, at.y-4}, 2, Danger);
+    }
     const Vec heading = Unit(game.dash > 0 ? game.dashDirection : game.player.facing);
     const auto arrowPoint = [&](float forward, float sideways) -> Point
     {
@@ -832,6 +840,8 @@ void PanelActor::Draw(SceneContext& context) const
             Portrait(r, context.memoryBook, 1100, 417, 146);
             const auto& e = g.echoes[g.selectedEcho];
             const Cell cell = CellAt(e.memory.pos);
+            const bool pinned = g.deathWaypoint && g.deathWaypoint->x == e.memory.pos.x && g.deathWaypoint->y == e.memory.pos.y;
+            Text(r, 584, 553, pinned ? L"M  사망 위치 표시 해제" : L"M  미니맵에 사망 위치 표시 (×)", 20, Accent, 570);
             Fact(r, 584, 282, L"사인", LetterChapter::CauseName(e.cause));
             Fact(r,
                 584,
