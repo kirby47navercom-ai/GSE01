@@ -422,20 +422,21 @@ namespace
         }
     }
 
+    void PauseBackgroundGame()
+    {
+        game.ClearInput();
+        if (game.panel == Panel::None) game.panel = Panel::Pause;
+        if (scene) scene->InputChanged();
+    }
+
     void Focus(GLFWwindow*, int focused)
     {
-        if (!focused)
-        {
-            game.ClearInput();
-        }
+        if (!focused) PauseBackgroundGame();
     }
 
     void Iconify(GLFWwindow*, int iconified)
     {
-        if (iconified)
-        {
-            game.ClearInput();
-        }
+        if (iconified) PauseBackgroundGame();
     }
 
     void WindowError(int code, const char* description)
