@@ -42,6 +42,7 @@ namespace LetterChapter
         bool postboxClue = false;
         bool hiddenMail = false; // Archive/appearance unlock, never a stat bonus.
         int heardSignals = 0;
+        int stampStep = 0; // 0 simultaneous, 1 first seal, 2 following seal.
         float recovery = 0;
         int address = -1;
         bool forwarded = false;

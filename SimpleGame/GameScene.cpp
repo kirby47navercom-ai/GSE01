@@ -261,6 +261,9 @@ void GameScene::Sync()
             if (game.chapter.stage == LetterChapter::Stage::Twins)
             {
                 warning.radius = LetterChapter::TwinRadius;
+            }
+            if (game.chapter.stage == LetterChapter::Stage::Twins && game.chapter.stampStep == 0)
+            {
                 warning.position.x -= LetterChapter::TwinOffset;
                 auto& twin = Keep<TelegraphActor>(boss, "twin-warning");
                 twin.layer = warning.layer;
@@ -268,7 +271,7 @@ void GameScene::Sync()
                 twin.radius = warning.radius;
                 twin.progress = std::clamp(1.f - game.boss.windup / 1.1f, 0.f, 1.f);
             }
-            warning.progress = std::clamp(1.f - game.boss.windup / 1.1f, 0.f, 1.f);
+            warning.progress = std::clamp(1.f - game.boss.windup / (game.chapter.stampStep == 2 ? .58f : 1.1f), 0.f, 1.f);
         }
     }
     for (auto& projectile : game.projectiles)

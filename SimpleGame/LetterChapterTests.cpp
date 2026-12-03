@@ -230,11 +230,11 @@ int RunLetterChapterTests()
             std::string legacy6, legacy7, line;
             while (std::getline(current, line))
             {
-                if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0 && line.rfind("REPLIES ", 0) != 0 && line.rfind("PRECISION ", 0) != 0)
+                if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0 && line.rfind("REPLIES ", 0) != 0 && line.rfind("PRECISION ", 0) != 0 && line.rfind("STAMP ", 0) != 0)
                 {
-                    legacy7 += (line == "PROJECT13_SAVE 12" ? "PROJECT13_SAVE 7" : line) + "\n";
+                    legacy7 += (line == "PROJECT13_SAVE 13" ? "PROJECT13_SAVE 7" : line) + "\n";
                     if (line.rfind("SENTINEL ", 0) != 0)
-                        legacy6 += (line == "PROJECT13_SAVE 12" ? "PROJECT13_SAVE 6" : line) + "\n";
+                        legacy6 += (line == "PROJECT13_SAVE 13" ? "PROJECT13_SAVE 6" : line) + "\n";
                 }
             }
             current.close();
@@ -371,6 +371,18 @@ int RunLetterChapterTests()
         const int twinHp = g.player.hp;
         g.Update(1.f/60);
         require(g.player.hp == twinHp && g.chapter.recovery > 0, "space between paired stamps is safe");
+        {
+            Game pair = g;
+            pair.boss.hp = BossMaxHp/2;
+            pair.boss.cooldown = pair.chapter.recovery = 0;
+            pair.Update(1.f/60);
+            require(pair.chapter.stampStep == 1, "injured twins start a sequence");
+            pair.boss.windup = .001f;
+            pair.boss.aim.x += 80;
+            pair.Update(1.f/60);
+            require(pair.chapter.stampStep == 2 && pair.chapter.recovery == 0 && pair.Save(save) &&
+                loaded.Load(save) && loaded.chapter.stampStep == 2, "second stamp persists before counter window");
+        }
         g.projectiles.push_back({g.boss.pos, {0,-1}, ShotRange, BossMaxHp});
         g.Update(1.f/60);
         require(g.chapter.stage == Stage::Report, "defeating Gemini recovers the second signature");

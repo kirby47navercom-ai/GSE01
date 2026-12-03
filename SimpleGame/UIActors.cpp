@@ -588,7 +588,7 @@ void HUDActor::Draw(SceneContext& context) const
         Text(r,
             600,
             41,
-            g.chapter.stage == LetterChapter::Stage::Twins ? (g.chapter.recovery > 0 ? L"쌍둥이자리 · 반격 기회" : L"쌍둥이자리 · 두 소인") : g.chapter.enabled ? (g.chapter.recovery > 0 ? L"우편 문지기 · 반격 기회" : L"우편 문지기 · 방어 중")
+            g.chapter.stage == LetterChapter::Stage::Twins ? (g.chapter.recovery > 0 ? L"쌍둥이자리 · 반격 기회" : g.chapter.stampStep == 1 ? L"첫 소인 · 벗어나기" : g.chapter.stampStep == 2 ? L"둘째 소인 · 다시 이동" : L"쌍둥이자리 · 두 소인") : g.chapter.enabled ? (g.chapter.recovery > 0 ? L"우편 문지기 · 반격 기회" : L"우편 문지기 · 방어 중")
                               : L"꿈의 문지기",
             22,
             Paper,

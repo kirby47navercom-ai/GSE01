@@ -127,7 +127,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE " << (chapter.enabled ? 12 : 10) << '\n'
+    out << "PROJECT13_SAVE " << (chapter.enabled ? 13 : 10) << '\n'
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -216,6 +216,7 @@ bool Game::Save(const std::filesystem::path& file) const
             << ' ' << shot.remaining << ' ' << shot.damage << '\n';
     if (chapter.enabled)
     {
+        out << "STAMP " << chapter.stampStep << '\n';
         out << "PRECISION " << chapter.preciseRune << '\n';
         for (const auto& shot : projectiles) out << shot.pierces << ' ' << shot.passedTarget << '\n';
     }
@@ -247,7 +248,7 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 12))
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 13))
         {
             return false;
         }
@@ -558,6 +559,9 @@ bool Game::Load(const std::filesystem::path& file)
                 next.projectiles.push_back(shot);
             }
         }
+        if (version >= 13 && (!(in >> magic >> next.chapter.stampStep) || magic != "STAMP"
+            || next.chapter.stampStep < 0 || next.chapter.stampStep > 2 || (next.chapter.stampStep &&
+                (!next.bossAwake || next.chapter.stage != LetterChapter::Stage::Twins || next.boss.windup <= 0)))) return false;
         if (version >= 12)
         {
             if (!(in >> magic >> next.chapter.preciseRune) || magic != "PRECISION" ||

@@ -345,6 +345,7 @@ void Game::UpdateBoss(float dt)
     if (InTown(player.pos))
     {
         boss.windup = 0;
+        chapter.stampStep = 0;
         return;
     }
     if (boss.windup > 0)
@@ -353,14 +354,14 @@ void Game::UpdateBoss(float dt)
         if (boss.windup <= 0)
         {
             boss.cooldown = boss.hp <= BossMaxHp / 2 ? 1.2f : 2.f;
-            if (chapter.enabled)
+            if (chapter.enabled && chapter.stampStep != 1)
             {
                 chapter.recovery = boss.cooldown;
             }
             const bool twins = chapter.stage == LetterChapter::Stage::Twins;
             const Vec delta = player.pos - boss.aim;
             const Vec offset{LetterChapter::TwinOffset, 0};
-            const bool struck = twins ? (Length(delta - offset) < LetterChapter::TwinRadius ||
+            const bool struck = chapter.stampStep ? Length(delta) < LetterChapter::TwinRadius : twins ? (Length(delta - offset) < LetterChapter::TwinRadius ||
                 Length(delta + offset) < LetterChapter::TwinRadius) : Length(delta) < BossWaveRadius;
             if (struck && !EvadesHit())
             {
@@ -370,13 +371,22 @@ void Game::UpdateBoss(float dt)
                 if (player.hp == 0)
                 {
                     Die(twins ? LetterChapter::Cause::Gemini : LetterChapter::Cause::Sentinel);
+                    return;
                 }
             }
+            if (chapter.stampStep == 1)
+            {
+                chapter.stampStep = 2;
+                boss.aim = player.pos;
+                boss.windup = .58f;
+            }
+            else chapter.stampStep = 0;
         }
         return;
     }
     if (Length(boss.pos - player.pos) <= 420 && boss.cooldown <= 0)
     {
+        chapter.stampStep = chapter.stage == LetterChapter::Stage::Twins && boss.hp <= BossMaxHp / 2 ? 1 : 0;
         boss.aim = player.pos;
         boss.windup = 1.1f;
     }

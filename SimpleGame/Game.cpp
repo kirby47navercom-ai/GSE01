@@ -240,6 +240,7 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
         if (&e == &boss)
         {
             bossAwake = false;
+            chapter.stampStep = 0;
             if (chapter.stage == LetterChapter::Stage::Twins)
             {
                 chapter.stage = LetterChapter::Stage::Report;
