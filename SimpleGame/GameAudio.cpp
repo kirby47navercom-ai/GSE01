@@ -39,18 +39,20 @@ namespace
     }
 }
 
-void GameAudio::Open(const std::filesystem::path& directory)
+bool GameAudio::Open(const std::filesystem::path& directory, bool offline)
 {
-    if (ma_engine_init(nullptr, &engine) != MA_SUCCESS)
+    auto config = ma_engine_config_init();
+    if (offline) { config.noDevice = MA_TRUE; config.channels = 2; config.sampleRate = 48000; }
+    if (ma_engine_init(&config, &engine) != MA_SUCCESS)
     {
         std::fprintf(stderr, "[Audio] Output device unavailable.\n");
-        return;
+        return false;
     }
     ready = true;
     for (int i = 0; i < 2; ++i)
     {
         DWORD value = 100, bytes = sizeof(value);
-        if (RegGetValueW(HKEY_CURRENT_USER, SettingsKey, volumeNames[i], RRF_RT_REG_DWORD,
+        if (!offline && RegGetValueW(HKEY_CURRENT_USER, SettingsKey, volumeNames[i], RRF_RT_REG_DWORD,
             nullptr, &value, &bytes) == ERROR_SUCCESS && value <= 100 && value % 25 == 0)
             levels[i] = static_cast<int>(value);
     }
@@ -72,6 +74,14 @@ void GameAudio::Open(const std::filesystem::path& directory)
         ma_sound_set_looping(&sounds[i], bgm);
         ApplyVolume(i);
     }
+    for (bool valid : loaded) if (!valid) return false;
+    return true;
+}
+
+bool GameAudio::MixTestStep()
+{
+    float samples[800 * 2];
+    return ma_engine_read_pcm_frames(&engine, samples, 800, nullptr) == MA_SUCCESS;
 }
 
 void GameAudio::Update(const Game& g, bool focused)

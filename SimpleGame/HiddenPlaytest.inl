@@ -66,6 +66,8 @@ bool HiddenPlaytest(const std::filesystem::path& output, bool paced)
             if (i == 30) phases << name << ',' << frameNumber + 1 << ',';
             const auto start = std::chrono::steady_clock::now();
             scene->Update(1.f / 60);
+            GameAudio::Update(game, true);
+            if (!GameAudio::MixTestStep()) return false;
             const auto mid = std::chrono::steady_clock::now();
             monitoring.Publish(game, renderer->Stats(), frameNumber, lastFrameMs, lastDrawMs, 0, false);
             lastUpdateMs = std::chrono::duration<double,std::milli>(mid-start).count();

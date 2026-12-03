@@ -759,7 +759,7 @@ int main(int argc, char** argv)
     if (hiddenTest)
     {
         bool pass = false;
-        try { pass = HiddenPlaytest(qaDirectory, pacedTest); }
+        try { pass = GameAudio::Open(directory / L"Assets" / L"Audio", true) && HiddenPlaytest(qaDirectory, pacedTest); }
         catch (const std::exception& ex) { std::cerr << "Hidden playtest failed: " << ex.what() << std::endl; }
         Close();
         return pass ? 0 : 1;
