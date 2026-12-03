@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -254,7 +255,8 @@ public:
     bool ChooseChapter(int choice);
     void UpdateChapter(float dt);
     bool ChapterAllows(Vec p) const;
-    Vec ChapterDestination() const;
+    struct Destinations { Vec primary; std::optional<Vec> alternate; };
+    Destinations ChapterDestinations() const;
     std::wstring ChapterObjective() const;
     std::wstring ChapterPrompt() const;
     std::wstring ChapterLetter() const;

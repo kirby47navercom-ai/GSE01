@@ -85,18 +85,18 @@ bool Game::ChapterAllows(Vec p) const
     return !chapter.enabled || ContainsCell(cell.first, cell.second);
 }
 
-Vec Game::ChapterDestination() const
+Game::Destinations Game::ChapterDestinations() const
 {
     switch (chapter.stage)
     {
     case Stage::Letter:
-        return Sender;
+        return {Sender, {}};
     case Stage::Route:
-        return player.pos.y < 150 ? Night : Shop;
+        return {Shop, Night};
     case Stage::Road:
-        return Sentinel;
+        return {Sentinel, {}};
     default:
-        return Archive;
+        return {Archive, {}};
     }
 }
 

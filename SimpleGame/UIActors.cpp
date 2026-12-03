@@ -445,13 +445,13 @@ void MinimapActor::Draw(SceneContext& context) const
             r->Line({left.x, left.y}, {tip.x, tip.y}, 2, color);
             r->Line({tip.x, tip.y}, {right.x, right.y}, 2, color);
         };
-        if (game.chapter.stage == LetterChapter::Stage::Route)
+        if (game.chapter.enabled)
         {
-            destination(LetterChapter::Shop, Accent);
-            destination(LetterChapter::Night, Violet);
+            const auto goals = game.ChapterDestinations();
+            destination(goals.primary, Accent);
+            if (goals.alternate) destination(*goals.alternate, Violet);
         }
-        else
-            destination(game.chapter.enabled ? game.ChapterDestination() : game.boss.pos, game.chapter.enabled ? Accent : Danger);
+        else destination(game.boss.pos, Danger);
     }
     const Vec heading = Unit(game.dash > 0 ? game.dashDirection : game.player.facing);
     const auto arrowPoint = [&](float forward, float sideways) -> Point
@@ -503,7 +503,7 @@ void HUDActor::Draw(SceneContext& context) const
     {
         Text(r, 43, 99, L"동쪽 상점 · 3파편 / 완전 회복 / 추가 매복", compact ? 24 : 20, Accent, 571);
         Text(r, 43, 129, L"갈래탄 · Q 뒤 첫 발에 보조 탄 2발", compact ? 22 : 18, Paper, 571);
-        Text(r, 43, 166, L"북쪽 신호 · 무료 / 회복 없음 / 두 매복 우회", compact ? 24 : 20, Success, 571);
+        Text(r, 43, 166, L"북쪽 신호 · 무료 / 회복 없음 / 두 매복 우회", compact ? 24 : 20, Violet, 571);
         Text(r, 43, 196, L"잔향탄 · Q 뒤 첫 발의 사거리 증가", compact ? 22 : 18, Paper, 571);
     }
     if (road)

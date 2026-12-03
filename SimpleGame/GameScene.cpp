@@ -210,15 +210,9 @@ void GameScene::Sync()
             ring.width = 3;
             ring.color = color;
         };
-        if (game.chapter.stage == LetterChapter::Stage::Route)
-        {
-            mark("letter-shop", LetterChapter::Shop, Gold);
-            mark("letter-signal", LetterChapter::Night, Violet);
-        }
-        else
-        {
-            mark("letter-target", game.ChapterDestination(), Gold);
-        }
+        const auto goals = game.ChapterDestinations();
+        mark(goals.alternate ? "letter-shop" : "letter-target", goals.primary, Gold);
+        if (goals.alternate) mark("letter-signal", *goals.alternate, Violet);
         if (game.chapter.stage == LetterChapter::Stage::Road)
         {
             if (!game.chapter.hiddenMail && game.chapter.heardSignals < 3)
