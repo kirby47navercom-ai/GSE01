@@ -42,5 +42,8 @@ void main()
         float luma = dot(scene, vec3(0.2126, 0.7152, 0.0722));
         scene = mix(scene, vec3(0.62, 0.035, 0.05) * (0.35 + luma), smoothstep(0.5, 1.3, radius) * u_Hurt * 0.8);
     }
-    FragColor = vec4(linearToSRGB(toneMap(scene * u_Exposure)), 1.0);
+    vec3 display = linearToSRGB(toneMap(scene * u_Exposure));
+    // Stable sub-LSB dither for fog gradients on 8-bit displays.
+    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    FragColor = vec4(clamp(display + (noise - 0.5) / 255.0, 0.0, 1.0), 1.0);
 }

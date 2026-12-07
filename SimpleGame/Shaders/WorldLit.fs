@@ -106,12 +106,25 @@ void main()
     if(!u_Dream && length(v_Position.xz-u_PostalLamps[0])<860.)
     {
         const vec3 lanterns[3]=vec3[](vec3(1.,.46,.13),vec3(.11,.55,.75),vec3(.58,.18,.88));
+        vec3 reflected=reflect(-eye,n);
         for(int i=0;i<3;++i)
         {
             vec3 ray=vec3(u_PostalLamps[i].x,66.,u_PostalLamps[i].y)-v_Position;
             float d2=dot(ray,ray);
+            if(d2>=155.*155.) continue;
             float pool=max(0.,1.-d2/(155.*155.));
-            color+=(base+.045)*lanterns[i]*pool*pool*max(0.,dot(n,ray)*inversesqrt(max(d2,1.)));
+            float incidence=max(0.,dot(n,ray)*inversesqrt(max(d2,1.)));
+            vec3 response=base+.045;
+            if(u_ShadowsEnabled && roughness<.65 && incidence>0.)
+            {
+                // Closest approach of the reflected view ray to this finite lamp.
+                float along=dot(reflected,ray);
+                float radius=6.+roughness*max(along,0.)*.35;
+                float miss2=max(0.,d2-along*along);
+                float coverage=along>0. ? 1.-smoothstep(0.,radius*radius,miss2) : 0.;
+                response+=f0*coverage*8.*(1.-smoothstep(.2,.65,roughness));
+            }
+            color+=response*lanterns[i]*pool*pool*incidence;
         }
     }
     color=mix(color,mist,fog);

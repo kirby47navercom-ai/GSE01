@@ -483,10 +483,11 @@ void Renderer::EndScene()
     if (post.bloom)
     {
         PostPass(bloomFbo[0], sceneTexture, 0);
-        for (int i = 0; i < 3; ++i)
+        // Two blur pairs with increasing radii approximate the old three-pair halo.
+        for (float radius : {1.5f, 3.f})
         {
-            PostPass(bloomFbo[1], bloomTexture[0], 1, 2, 0);
-            PostPass(bloomFbo[0], bloomTexture[1], 1, 0, 2);
+            PostPass(bloomFbo[1], bloomTexture[0], 1, radius, 0);
+            PostPass(bloomFbo[0], bloomTexture[1], 1, 0, radius);
         }
     }
     if (post.edgeBlur)
