@@ -237,6 +237,8 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
     e.flash = .15f;
     if (!e.hp)
     {
+        if (playerCredit)
+            player.kills = (std::min)(1000000, player.kills + 1);
         if (&e == &boss)
         {
             bossAwake = false;
@@ -268,7 +270,6 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
         if (playerCredit)
         {
             player.shards = (std::min)(1000000, player.shards + 2);
-            player.kills = (std::min)(1000000, player.kills + 1);
             farmKills = (std::min)(1000000, farmKills + 1);
             fought = true;
             player.mood = Mood::Anger;

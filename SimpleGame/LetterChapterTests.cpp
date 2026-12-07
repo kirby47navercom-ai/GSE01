@@ -284,8 +284,10 @@ int RunLetterChapterTests()
             "return rune extends one shot");
         g.projectiles.clear();
         g.player.hits = 2;
+        const int killsBeforeSentinel = g.player.kills;
         g.projectiles.push_back({g.boss.pos, {0, -1}, ShotRange, BossMaxHp});
         g.Update(1.f / 60);
+        require(g.player.kills == killsBeforeSentinel, "blocked shot earns no kill credit");
         require(g.boss.hp == BossMaxHp && g.player.hits == 2 && g.boss.shieldFlash > 0 && g.boss.flash == 0,
             "blocked shot flashes shield and earns no hit credit");
         {
@@ -334,6 +336,7 @@ int RunLetterChapterTests()
         }
         g.projectiles.push_back({g.boss.pos, {0, -1}, ShotRange, BossMaxHp});
         g.Update(1.f / 60);
+        require(g.player.kills == killsBeforeSentinel + 1, "sentinel defeat credits one player kill");
         require(g.chapter.stage == Stage::Delivery && g.ChapterAllows(Archive) && !g.levelOneComplete,
             "beating sentinel opens archive, but delivery completes the chapter");
         g.player.pos = Archive;
