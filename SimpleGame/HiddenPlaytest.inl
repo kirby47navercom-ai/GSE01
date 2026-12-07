@@ -103,6 +103,13 @@ bool HiddenPlaytest(const std::filesystem::path& output, bool paced)
         phases << frameNumber << '\n';
         if (!shot(name)) return false;
     }
+    if (game.panel == Panel::None)
+    {
+        // Low-health rim and damage shake are presentation only; capture both for review.
+        game.player.hp = game.player.maxHp / 6;
+        scene->Update(1.f / 60);
+        if (!shot("low-health")) return false;
+    }
     const auto resetMode = [&](bool chapter)
     {
         game = Game(game.seed);

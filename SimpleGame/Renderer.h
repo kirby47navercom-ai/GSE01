@@ -27,6 +27,7 @@ struct PostSettings
 {
     bool enabled = true, bloom = true, vignette = true, edgeBlur = false;
     float exposure = 1.f, bloomStrength = .12f, vignetteStrength = .12f, blurStrength = .2f;
+    float hurt = 0.f; // Per-frame damage/low-health edge tint written by the scene, 0..1.
 };
 
 struct Sprite

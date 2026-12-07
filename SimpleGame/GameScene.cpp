@@ -328,6 +328,28 @@ void GameScene::Update(float dt)
     const int life = context.game.player.id;
     context.game.Update(dt);
     hasMotion = !paused && context.game.panel == Panel::None && life == context.game.player.id;
+    const Life& player = context.game.player;
+    if (hasMotion && player.id == lastLife)
+    {
+        // Small positive deltas only: loads and new lives reset counters instead of firing feedback.
+        const int lost = lastHp - player.hp;
+        if (lost > 0 && lost <= 60)
+        {
+            hurt = 1.f;
+            shake = (std::max)(shake, (std::min)(12.f, 4.f + lost * .35f));
+        }
+        if (player.kills > lastKills && player.kills - lastKills <= 4) shake = (std::max)(shake, 3.5f);
+        else if (player.hits > lastHits && player.hits - lastHits <= 4) shake = (std::max)(shake, 1.2f);
+    }
+    lastHp = player.hp;
+    lastHits = player.hits;
+    lastKills = player.kills;
+    lastLife = player.id;
+    if (!paused)
+    {
+        hurt = (std::max)(0.f, hurt - dt * 2.2f);
+        shake *= std::exp(-dt * 11.f);
+    }
     if (!paused || needsSync)
         Sync();
     if (!paused && context.game.panel == Panel::None && !context.game.showSociety)
@@ -350,6 +372,20 @@ void GameScene::Draw(float alpha)
     context.renderPlayer = context.game.player.pos + (previousPlayer - context.game.player.pos) * (1.f - alpha);
     context.renderCamera = context.game.camera + (previousCamera - context.game.camera) * (1.f - alpha);
     const auto panel = context.game.panel;
+    const bool live = panel == Panel::None && !context.game.showSociety;
+    if (live && context.screenShake && shake > .05f)
+    {
+        // Two incommensurate sines give a jitter that is deterministic for captures.
+        const float t = context.game.clock;
+        context.renderCamera = context.renderCamera
+                               + Vec{std::sin(t * 71.f), std::sin(t * 53.f + 1.7f)} * shake;
+    }
+    const Life& player = context.game.player;
+    const float health = player.maxHp > 0 ? float(player.hp) / player.maxHp : 1.f;
+    // Below 30% HP the rim breathes at a resting heart rate until the player heals.
+    const float danger = live && player.hp > 0 && health < .3f
+                             ? (std::min)(1.f, (.3f - health) / .2f) * (.25f + .15f * std::sin(context.game.clock * 7.5f)) : 0.f;
+    context.renderer->post.hurt = live ? (std::max)(hurt * .85f, danger) : 0.f;
     const bool worldVisible = (panel == Panel::None && !context.game.showSociety)
                               || panel == Panel::Citizen || panel == Panel::Echo;
     // The distant empty pixels match the fully fogged ground in WorldLit.fs, with no extra shadow or geometry.

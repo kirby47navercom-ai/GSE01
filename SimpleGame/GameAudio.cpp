@@ -10,13 +10,13 @@
 
 namespace
 {
-    enum Clip { Exploration, Sentinel, Shot, Dash, Hurt, OpenPanel, Letter, Windup, VillageBell, GlassChime, GardenString, MarketTerminal, TheaterSwitch, HarborEngine, ArchivePage, Count };
+    enum Clip { Exploration, Sentinel, Shot, Dash, Hurt, OpenPanel, Letter, Windup, VillageBell, GlassChime, GardenString, MarketTerminal, TheaterSwitch, HarborEngine, ArchivePage, HitConfirm, KillConfirm, Count };
     ma_engine engine{};
     ma_sound sounds[Count]{};
     bool loaded[Count]{}, ready = false, first = true, audible = false;
     float lastVillageSound = -20.f;
     int lastVillage = -1;
-    int music = -1, hp = 0;
+    int music = -1, hp = 0, hits = 0, kills = 0;
     float attack = 0, dash = 0, windup = 0;
     Panel panel = Panel::None;
     LetterChapter::Stage stage = LetterChapter::Stage::Letter;
@@ -29,7 +29,8 @@ namespace
     void ApplyVolume(int clip)
     {
         const bool bgm = clip <= Sentinel;
-        const float gain = bgm ? .25f : clip >= VillageBell ? .16f : (clip == Shot ? .19f : .48f);
+        const float gain = bgm ? .25f : clip == HitConfirm ? .13f : clip == KillConfirm ? .34f
+            : clip >= VillageBell ? .16f : (clip == Shot ? .19f : .48f);
         ma_sound_set_volume(&sounds[clip], gain * levels[bgm ? 0 : 1] / 100.f);
     }
 
@@ -60,7 +61,8 @@ bool GameAudio::Open(const std::filesystem::path& directory, bool offline)
     }
     const wchar_t* files[] = {L"exploration.mp3", L"sentinel.mp3", L"shot.wav", L"dash.wav",
         L"hurt.wav", L"open.wav", L"letter.wav", L"windup.wav", L"village-bell.wav", L"glass-chime.wav", L"garden-string.wav", L"market-terminal.wav",
-        L"theater-switch.wav", L"harbor-engine.wav", L"archive-page.wav"};
+        L"theater-switch.wav", L"harbor-engine.wav", L"archive-page.wav",
+        L"shot.wav", L"shot.wav"}; // Confirm cues re-pitch the shot so hits share its timbre.
     static_assert(sizeof(files) / sizeof(*files) == Count);
     for (int i = 0; i < Count; ++i)
     {
@@ -75,6 +77,8 @@ bool GameAudio::Open(const std::filesystem::path& directory, bool offline)
             continue;
         }
         ma_sound_set_looping(&sounds[i], bgm);
+        if (i == HitConfirm) ma_sound_set_pitch(&sounds[i], 1.85f);
+        if (i == KillConfirm) ma_sound_set_pitch(&sounds[i], .6f);
         ApplyVolume(i);
     }
     for (bool valid : loaded) if (!valid) return false;
@@ -133,6 +137,8 @@ void GameAudio::Update(const Game& g, bool focused)
         if (g.attack > attack) Play(Shot);
         if (g.dash > dash) Play(Dash);
         if (g.player.hp < hp) Play(Hurt);
+        if (g.player.kills > kills) Play(KillConfirm);
+        else if (g.player.hits > hits) Play(HitConfirm);
         if (g.chapter.enabled && ((stage == LetterChapter::Stage::Letter && g.chapter.stage == LetterChapter::Stage::Route)
             || (stage == LetterChapter::Stage::Delivery && g.chapter.stage == LetterChapter::Stage::Complete)))
             Play(Letter);
@@ -141,6 +147,8 @@ void GameAudio::Update(const Game& g, bool focused)
     }
     first = false;
     hp = g.player.hp;
+    hits = g.player.hits;
+    kills = g.player.kills;
     windup = g.boss.windup;
     attack = g.attack;
     dash = g.dash;

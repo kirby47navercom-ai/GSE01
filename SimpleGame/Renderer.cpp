@@ -497,6 +497,7 @@ void Renderer::EndScene()
         post.bloom ? std::clamp(post.bloomStrength, 0.f, 2.f) : 0);
     glUniform1f(glGetUniformLocation(postProgram, "u_VignetteStrength"),
         post.vignette ? std::clamp(post.vignetteStrength, 0.f, .85f) : 0);
+    glUniform1f(glGetUniformLocation(postProgram, "u_Hurt"), std::clamp(post.hurt, 0.f, 1.f));
     glUniform1f(glGetUniformLocation(postProgram, "u_BlurStrength"),
         post.edgeBlur ? std::clamp(post.blurStrength, 0.f, 1.f) : 0);
     glActiveTexture(GL_TEXTURE0);

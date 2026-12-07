@@ -652,7 +652,8 @@ void HUDActor::Draw(SceneContext& context) const
             330);
         Text(r, 896, 359, std::wstring(L"F4 가장자리 흐림  ") + state(r->post.edgeBlur), 18, Paper, 330);
         Text(r, 896, 392, L"[ / ] 노출  " + Decimal(r->post.exposure), 18, Paper, 330);
-        Text(r, 896, 438, L"3D 월드 렌더링   ·   F8 기본값", 17, Secondary, 330);
+        Text(r, 896, 425, std::wstring(L"F7 화면 흔들림  ") + state(context.screenShake), 18, Paper, 330);
+        Text(r, 896, 458, L"3D 월드 렌더링   ·   F8 기본값", 17, Secondary, 330);
     }
 }
 

@@ -29,6 +29,7 @@ This program is distributed WITHOUT ANY WARRANTY.
 
 namespace
 {
+    constexpr wchar_t DisplaySettingsKey[] = L"Software\\GSE01\\NightMail\\Display";
     std::unique_ptr<Renderer> renderer;
     Game game;
     SceneContext sceneContext{game};
@@ -337,6 +338,12 @@ namespace
             if (key == GLFW_KEY_F6)
             {
                 sceneContext.showPostSettings = !sceneContext.showPostSettings;
+            }
+            if (key == GLFW_KEY_F7)
+            {
+                sceneContext.screenShake = !sceneContext.screenShake;
+                const DWORD value = sceneContext.screenShake;
+                RegSetKeyValueW(HKEY_CURRENT_USER, DisplaySettingsKey, L"ScreenShake", REG_DWORD, &value, sizeof(value));
             }
             if (key == GLFW_KEY_F8)
             {
@@ -782,6 +789,12 @@ int main(int argc, char** argv)
         return pass ? 0 : 1;
     }
     GameAudio::Open(directory / L"Assets" / L"Audio");
+    {
+        DWORD value = 1, bytes = sizeof(value);
+        if (RegGetValueW(HKEY_CURRENT_USER, DisplaySettingsKey, L"ScreenShake", RRF_RT_REG_DWORD, nullptr, &value, &bytes)
+            == ERROR_SUCCESS)
+            sceneContext.screenShake = value != 0;
+    }
     GameAudio::Update(game, glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
     glfwSetKeyCallback(window, Keyboard);
     glfwSetFramebufferSizeCallback(window, Resize);

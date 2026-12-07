@@ -7,6 +7,7 @@ uniform float u_Exposure;
 uniform float u_BloomStrength;
 uniform float u_VignetteStrength;
 uniform float u_BlurStrength;
+uniform float u_Hurt;
 out vec4 FragColor;
 
 vec3 toneMap(vec3 x)
@@ -35,5 +36,11 @@ void main()
         scene += texture(u_Bloom, v_UV).rgb * u_BloomStrength;
     }
     scene *= 1.0 - u_VignetteStrength * smoothstep(0.35, 1.35, radius);
+    if (u_Hurt > 0.0)
+    {
+        // Damage reads at the screen rim only, so the arena center stays legible.
+        float luma = dot(scene, vec3(0.2126, 0.7152, 0.0722));
+        scene = mix(scene, vec3(0.62, 0.035, 0.05) * (0.35 + luma), smoothstep(0.5, 1.3, radius) * u_Hurt * 0.8);
+    }
     FragColor = vec4(linearToSRGB(toneMap(scene * u_Exposure)), 1.0);
 }

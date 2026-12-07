@@ -16,6 +16,7 @@ struct SceneContext
     Sprite fountainSprite, cacheSprite;
     bool useCharacterArt = true;
     bool showPostSettings = false;
+    bool screenShake = true; // F7; persisted for motion-sensitive players.
     Vec renderPlayer{}, renderCamera{};
     float interpolation = 1.f;
     bool showDebugStats = false;

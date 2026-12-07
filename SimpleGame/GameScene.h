@@ -35,6 +35,9 @@ private:
     Actor* ui;
     uint64_t syncGeneration = 0;
     Vec previousPlayer{}, previousCamera{};
+    // Presentation-only feedback derived from gameplay counters; never saved or read by Game.
+    float hurt = 0, shake = 0;
+    int lastHp = 0, lastHits = 0, lastKills = 0, lastLife = 0;
     bool hasMotion = false;
     bool needsSync = false;
 };
