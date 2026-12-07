@@ -144,6 +144,7 @@ private:
     bool worldActive = false;
     GLuint sceneDepth = 0;
     int depthW = 0, depthH = 0;
+    GLuint depthFramebuffer = 0; // Scene target that currently owns the depth attachment.
     enum class MeshKind
     {
         Quad,

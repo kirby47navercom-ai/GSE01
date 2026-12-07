@@ -229,16 +229,25 @@ void Renderer::BeginWorld3D(float x, float z, float clock, bool dream)
         {
             glGenRenderbuffers(1, &sceneDepth);
         }
-        glBindRenderbuffer(GL_RENDERBUFFER, sceneDepth);
-        if (depthW != sceneW || depthH != sceneH)
+        // Re-attaching and validating every frame forced a driver framebuffer revalidation;
+        // only a resized depth buffer or a recreated scene target needs it.
+        const bool resized = depthW != sceneW || depthH != sceneH;
+        if (resized)
         {
+            glBindRenderbuffer(GL_RENDERBUFFER, sceneDepth);
             glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, sceneW, sceneH);
             depthW = sceneW;
             depthH = sceneH;
         }
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        const bool attach = resized || depthFramebuffer != sceneFbo;
+        if (attach)
         {
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth);
+            depthFramebuffer = sceneFbo;
+        }
+        if (attach && glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        {
+            depthFramebuffer = 0;
             std::cerr << "[World3D] HDR depth attachment failed; direct rendering enabled.\n";
             scenePass = false;
             post.enabled = false;
