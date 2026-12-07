@@ -326,25 +326,23 @@ void GameScene::Update(float dt)
     previousPlayer = context.game.player.pos;
     previousCamera = context.game.camera;
     const int life = context.game.player.id;
+    const int previousHp = context.game.player.hp;
+    const int previousHits = context.game.player.hits;
+    const int previousKills = context.game.player.kills;
     context.game.Update(dt);
     hasMotion = !paused && context.game.panel == Panel::None && life == context.game.player.id;
     const Life& player = context.game.player;
-    if (hasMotion && player.id == lastLife)
+    if (hasMotion)
     {
-        // Small positive deltas only: loads and new lives reset counters instead of firing feedback.
-        const int lost = lastHp - player.hp;
+        const int lost = previousHp - player.hp;
         if (lost > 0 && lost <= 60)
         {
             hurt = 1.f;
             shake = (std::max)(shake, (std::min)(12.f, 4.f + lost * .35f));
         }
-        if (player.kills > lastKills && player.kills - lastKills <= 4) shake = (std::max)(shake, 3.5f);
-        else if (player.hits > lastHits && player.hits - lastHits <= 4) shake = (std::max)(shake, 1.2f);
+        if (player.kills > previousKills && player.kills - previousKills <= 4) shake = (std::max)(shake, 3.5f);
+        else if (player.hits > previousHits && player.hits - previousHits <= 4) shake = (std::max)(shake, 1.2f);
     }
-    lastHp = player.hp;
-    lastHits = player.hits;
-    lastKills = player.kills;
-    lastLife = player.id;
     if (!paused)
     {
         hurt = (std::max)(0.f, hurt - dt * 2.2f);
