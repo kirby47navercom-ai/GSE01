@@ -80,6 +80,13 @@ void GameScene::Sync()
         auto& ground = Keep<GroundActor>(chunk, "ground");
         ground.layer = RenderLayer::Ground;
         ground.hash = data.hash;
+        const int village = VillageAt(chunk.position + Vec{320,420});
+        if (village >= 0 && Villages()[village].cell == cell)
+        {
+            auto& vault = Keep<CacheActor>(chunk, "village-vault");
+            vault.position = VillageCenter(village) - chunk.position + Vec{30,0};
+            vault.taken = game.councils[village].vault == 0;
+        }
         const auto buildings = Buildings(cell, game.seed);
         for (int i = 0; i < static_cast<int>(buildings.size()); ++i)
         {

@@ -108,6 +108,9 @@ struct Enemy
     float shieldFlash = 0;
     Vec aim;
     int aimResident = -1; // Resident vector index, or -1 for the player.
+    int rank = 0, threat = 0; // 0 ordinary, 1 field boss, 2 undying sovereign.
+    int FieldHealth() const { return (60 + 12 * rank) * (threat == 2 ? 16 : threat == 1 ? 4 : 1); }
+    int FieldDamage() const { return 18 + rank * 2 + threat * threat * 12; }
 };
 
 enum class Vocation
@@ -156,6 +159,8 @@ struct Resident
     Intent intent = Intent::Travel;
     Enemy body;
     int maxHp = 100, wealth = 20, goods = 0, insight = 0, victories = 0;
+    int weapon = 0, durability = 0;
+    void WearWeapon() { if (durability > 0 && --durability == 0) weapon = 0; }
     float raidWeight = 0, timer = 0, hostility = 0;
     Vec home{320, 420};
     int homeSlot = 0;
@@ -167,6 +172,13 @@ struct Resident
 
 const wchar_t* JobName(Vocation job);
 const wchar_t* IntentName(Intent intent);
+
+struct Council
+{
+    int vault = 0, research = 0, ballista = 0, siege = 0;
+    std::array<int, VillageCount> relations{}; // -1 war, 0 neutral, 1 treaty.
+};
+const wchar_t* CraftName(int village);
 
 enum class IncidentKind
 {
@@ -292,6 +304,12 @@ public:
     void InitResidents();
     void UpdateResidents(float dt);
     void UpdateVillageSociety(float dt);
+    void CouncilSession();
+    int Leader(int village) const;
+    void RaidVault(Resident& raider, int target);
+    std::array<Council, VillageCount> councils{};
+    float councilTimer = 60;
+    int season = 0, sovereignVillage = -1;
     void PublishVillageNews(int village, const std::wstring& detail = {});
     bool StartMigration(Resident& npc, int destination);
     void MoveResident(Resident& npc, Vec goal, float dt);

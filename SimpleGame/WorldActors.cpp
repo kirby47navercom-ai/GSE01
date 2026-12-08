@@ -182,7 +182,14 @@ void CacheActor::Draw(SceneContext& c) const
 
 void DroneActor::Draw(SceneContext& c) const
 {
-    EnemyBody(c, WorldPosition(), state, WorldPresentation::MonsterHeight, motion);
+    const float height = state.threat ? WorldPresentation::BossHeight * (state.threat == 2 ? 1.45f : 1.f)
+                                      : WorldPresentation::MonsterHeight;
+    EnemyBody(c, WorldPosition(), state, height, motion);
+    if (state.threat)
+    {
+        const Vec p = WorldPosition();
+        c.renderer->ProjectRing3D(p.x, p.y, state.threat == 2 ? 65.f : 44.f, 3, state.threat == 2 ? Violet : Brass, 1);
+    }
 }
 
 void BossActor::Draw(SceneContext& c) const

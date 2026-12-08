@@ -230,11 +230,13 @@ int RunLetterChapterTests()
             std::string legacy6, legacy7, line;
             while (std::getline(current, line))
             {
+                if (line.rfind("COUNCIL ", 0) == 0 || line.rfind("TOWN ", 0) == 0 ||
+                    line.rfind("GEAR ", 0) == 0 || line.rfind("FIELD ", 0) == 0) continue;
                 if (line.rfind("BRIEFING ", 0) != 0 && line.rfind("COMBAT ", 0) != 0 && line.rfind("REPLIES ", 0) != 0 && line.rfind("PRECISION ", 0) != 0 && line.rfind("STAMP ", 0) != 0)
                 {
-                    legacy7 += (line == "PROJECT13_SAVE 13" ? "PROJECT13_SAVE 7" : line) + "\n";
+                    legacy7 += (line == "PROJECT13_SAVE 15" ? "PROJECT13_SAVE 7" : line) + "\n";
                     if (line.rfind("SENTINEL ", 0) != 0)
-                        legacy6 += (line == "PROJECT13_SAVE 13" ? "PROJECT13_SAVE 6" : line) + "\n";
+                        legacy6 += (line == "PROJECT13_SAVE 15" ? "PROJECT13_SAVE 6" : line) + "\n";
                 }
             }
             current.close();

@@ -167,8 +167,148 @@ void Game::MoveResident(Resident& npc, Vec goal, float dt)
     Move(npc.body.pos, Unit(delta) * (std::min)(Length(delta), ResidentSpeed * dt));
 }
 
+const wchar_t* CraftName(int village)
+{
+    static const wchar_t* names[] = {L"제철", L"활 제작", L"농경", L"단조", L"노포", L"공성술", L"방벽"};
+    return names[village];
+}
+
+int Game::Leader(int village) const
+{
+    int best = -1;
+    for (int index : villageRoster[village])
+    {
+        const auto& npc = residents[index];
+        if (npc.body.hp > 0 && (best < 0 || npc.insight > residents[best].insight ||
+            (npc.insight == residents[best].insight && npc.id < residents[best].id))) best = index;
+    }
+    return best;
+}
+
+void Game::RaidVault(Resident& raider, int target)
+{
+    auto& home = councils[raider.villageId];
+    auto& town = councils[target];
+    if (town.relations[raider.villageId] != -1 || raider.body.hp <= 0) return;
+    const int index = Leader(target);
+    const bool guarded = index >= 0 && Length(residents[index].body.pos - VillageCenter(target)) < 170;
+    const int breach = raider.weapon + home.siege * 4;
+    if (guarded && home.siege > 0) HurtResident(residents[index], home.siege * 8, &raider);
+    const int defense = town.ballista * 6 + (target == 6 ? town.research : 0)
+        + (guarded && residents[index].body.hp > 0 ? 12 + residents[index].weapon : 0);
+    if (guarded && residents[index].body.hp > 0) residents[index].WearWeapon();
+    raider.WearWeapon();
+    if (defense > breach) HurtResident(raider, defense - breach);
+    int loot = 0;
+    if (raider.body.hp > 0)
+    {
+        loot = (std::min)({town.vault, (std::max)(0, 18 + breach - defense), 1000000 - raider.wealth});
+        town.vault -= loot;
+        raider.wealth += loot;
+    }
+    const auto news = raider.name + L" 중앙 금고 습격 · 약탈 " + std::to_wstring(loot);
+    WorldEvent(news, IncidentKind::Violence, raider.id, 0, target);
+    PublishVillageNews(target, news);
+}
+
+void Game::CouncilSession()
+{
+    season = season % 1000000 + 1;
+    for (int v = 0; v < VillageCount; ++v)
+    {
+        auto& town = councils[v];
+        const int chief = Leader(v);
+        if (chief < 0) continue;
+        auto& leader = residents[chief];
+        for (int index : villageRoster[v])
+        {
+            auto& npc = residents[index];
+            if (npc.body.hp <= 0) continue;
+            const int tax = (std::min)({3, npc.wealth / 5, 1000000 - town.vault});
+            npc.wealth -= tax;
+            town.vault += tax;
+            if (v == 2) npc.body.hp = (std::min)(npc.maxHp, npc.body.hp + town.research);
+        }
+        const int cost = 24 + 8 * town.research;
+        if (town.research < 12 && town.vault >= cost)
+        {
+            town.vault -= cost;
+            ++town.research;
+        }
+        if (town.vault >= 12 && town.research > 0 && (leader.weapon < town.research || leader.durability == 0))
+        {
+            town.vault -= 12;
+            leader.weapon = (std::max)(leader.weapon, town.research);
+            leader.durability = 12 + town.research * (v == 3 ? 4 : 2);
+        }
+        if (town.vault >= 36 && town.ballista < (town.research + (v == 4 ? 2 : 0)) / 3)
+        {
+            town.vault -= 36;
+            ++town.ballista;
+        }
+        if (town.vault >= 36 && town.siege < (town.research + (v == 5 ? 2 : 0)) / 3)
+        {
+            town.vault -= 36;
+            ++town.siege;
+        }
+        if (sovereignVillage == v)
+        {
+            const int loss = (std::min)(town.vault, 36 - 3 * town.ballista);
+            town.vault -= loss;
+            const auto report = std::wstring(Villages()[v].name) + L" 마왕 재해 · 구호비 " + std::to_wstring(loss);
+            WorldEvent(report, IncidentKind::Society, 0, 0, v);
+            PublishVillageNews(v, report);
+        }
+    }
+    const uint32_t roll = CellHash({season, 73}, seed);
+    const int origin = roll % VillageCount;
+    const int target = (origin + 1 + (roll / VillageCount) % (VillageCount - 1)) % VillageCount;
+    if (Leader(origin) >= 0 && Leader(target) >= 0)
+    {
+        int& relation = councils[origin].relations[target];
+        const bool betrayal = relation == 1;
+        relation = relation == -1 ? 1 : -1;
+        councils[target].relations[origin] = relation;
+        const auto news = std::wstring(Villages()[origin].name) + L" → " + Villages()[target].name
+            + (relation == 1 ? L" 평화협정 체결" : betrayal ? L" 평화협정 파기 · 기습" : L" 선전포고");
+        WorldEvent(news, IncidentKind::Society, 0, 0, origin);
+        PublishVillageNews(origin, news);
+        if (relation == -1)
+            for (int index : villageRoster[origin])
+            {
+                auto& npc = residents[index];
+                if (npc.job != Vocation::Raider || npc.destination >= 0 || npc.body.hp < npc.maxHp / 2) continue;
+                npc.destination = target;
+                break;
+            }
+    }
+    if (season % 3 != 0) return;
+    const bool calamity = season % 24 == 0 && sovereignVillage < 0;
+    const int v = roll % VillageCount;
+    Cell field = Villages()[v].cell;
+    field.first += 3;
+    auto it = chunks.find(field);
+    if (it == chunks.end()) it = chunks.emplace(field, GenerateChunk(field, seed)).first;
+    auto& enemy = it->second.enemies[calamity ? 1 : 0];
+    if (enemy.threat != 0) return;
+    enemy.threat = calamity ? 2 : 1;
+    if (calamity) sovereignVillage = v;
+    enemy.hp = enemy.FieldHealth();
+    enemy.respawn = 0;
+    const auto news = std::wstring(Villages()[v].name) + (calamity ? L" 동부 사냥터 · 마왕 강림" : L" 동부 사냥터 · 필드 보스 출현");
+    WorldEvent(news, IncidentKind::Hunt, 0, 0, v);
+    PublishVillageNews(v, news);
+    Notice(news);
+}
+
 void Game::UpdateVillageSociety(float dt)
 {
+    councilTimer -= dt;
+    if (councilTimer <= 0)
+    {
+        councilTimer += 60;
+        CouncilSession();
+    }
     for (auto it = letters.begin(); it != letters.end();)
     {
         it->remaining -= dt;

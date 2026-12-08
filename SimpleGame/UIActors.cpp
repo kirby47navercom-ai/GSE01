@@ -214,6 +214,13 @@ void WorldLabelsActor::Draw(SceneContext& context) const
         }
     };
     const auto* nearest = g.NearestResident(130);
+    const int localVillage = VillageAt(g.player.pos);
+    if (localVillage >= 0)
+    {
+        const Vec vault = VillageCenter(localVillage) + Vec{30,0};
+        if (Length(vault - g.player.pos) < 110)
+            label(vault, 46, L"중앙 금고", std::to_wstring(g.councils[localVillage].vault) + L" 파편");
+    }
     const Drop* nearestDrop = nullptr;
     float dropDistance = 65;
     for (const auto& npc : g.residents)
@@ -258,9 +265,14 @@ void WorldLabelsActor::Draw(SceneContext& context) const
         const auto& chunk = g.chunks.at(cell);
         for (const auto& enemy : chunk.enemies)
         {
-            if (enemy.hp > 0 && (enemy.hp < 60 || enemy.windup > 0))
+            if (enemy.hp > 0 && (enemy.hp < enemy.FieldHealth() || enemy.windup > 0 || enemy.threat))
             {
-                health(enemy.pos, WorldPresentation::MonsterHeight + 10, enemy.hp, 60, true);
+                const float height = enemy.threat ? WorldPresentation::BossHeight * (enemy.threat == 2 ? 1.45f : 1.f)
+                                                  : WorldPresentation::MonsterHeight;
+                health(enemy.pos, height + 10, enemy.hp, enemy.FieldHealth(), true);
+                if (enemy.threat)
+                    label(enemy.pos, height + 38, enemy.threat == 2 ? L"마왕" : L"필드 보스",
+                        enemy.threat == 2 ? L"주민 연합 격퇴 대상" : L"동부 사냥터");
             }
         }
         for (int i = 0; i < 2; ++i)
@@ -1106,6 +1118,8 @@ void SocietyHUDActor::Draw(SceneContext& context) const
         }
     }
     const auto& population = g.villageRoster[village];
+    const auto& council = g.councils[village];
+    const int chief = g.Leader(village);
     constexpr int pageSize = 12;
     const int pages = (std::max)(1, (static_cast<int>(population.size()) + pageSize - 1) / pageSize);
     const int page = (std::min)(g.societyPage, pages - 1);
@@ -1119,7 +1133,7 @@ void SocietyHUDActor::Draw(SceneContext& context) const
         const float y = 238 + i * 29.f;
         r->Rect(64, y - 2, 1152, 29, i % 2 == 0 ? Surface : Alpha(Background, .82f));
         const Color ink = npc.body.hp > 0 ? Paper : Secondary;
-        const std::wstring values[] = {npc.name + L" · " + std::to_wstring(npc.homeSlot + 1),
+        const std::wstring values[] = {(npc.id - 1 == chief ? L"대표 " : L"") + npc.name + L" · " + std::to_wstring(npc.homeSlot + 1),
             IntentName(npc.intent),
             std::to_wstring(npc.body.hp) + L" / " + std::to_wstring(npc.maxHp),
             std::to_wstring(npc.wealth),
@@ -1141,6 +1155,11 @@ void SocietyHUDActor::Draw(SceneContext& context) const
         18,
         Accent,
         1140);
+    Text(r, 66, 632, L"중앙 금고 " + std::to_wstring(council.vault) + L" · " + CraftName(village)
+        + L" " + std::to_wstring(council.research) + L" · 방어 노포 " + std::to_wstring(council.ballista)
+        + L" · 공성 병기 " + std::to_wstring(council.siege) + L" · 전쟁 "
+        + std::to_wstring(std::count(council.relations.begin(), council.relations.end(), -1)) + L" · 협정 "
+        + std::to_wstring(std::count(council.relations.begin(), council.relations.end(), 1)), 18, Paper, 1140);
     Text(r, 66, 662, g.chapter.enabled ? L"N 닫기 · I 대화 · [ / ] 페이지" : L"N 닫기    I 대화    P PK    B 구매    V 판매", 18, Secondary, 700);
     if (!g.chapter.enabled)
         Text(r, 820, 662, g.pkMode ? L"PK 활성화" : L"PK 비활성화", 18, g.pkMode ? Danger : Success, 350);
