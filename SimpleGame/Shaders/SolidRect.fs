@@ -4,7 +4,7 @@ in vec4 v_Color;
 in float v_Emission;
 flat in float v_Shape;
 uniform sampler2D u_Texture;
-uniform int u_Textured; // 0: geometry, 1: font mask, 2: sRGB image
+uniform int u_Textured; // 0: geometry, 1: font mask, 2: sRGB image, 3: printed illustration
 uniform bool u_ScenePass;
 uniform float u_Emission;
 out vec4 FragColor;
@@ -34,11 +34,17 @@ void main()
     {
         alpha *= texture(u_Texture, v_UV).r;
     }
-    else if (u_Textured == 2)
+    else if (u_Textured >= 2)
     {
         // GL_SRGB8_ALPHA8 decodes RGB to linear; alpha remains straight coverage.
         vec4 texel = texture(u_Texture, v_UV);
-        if (u_ScenePass)
+        if (u_Textured == 3)
+        {
+            float tone=dot(texel.rgb,vec3(.2126,.7152,.0722));
+            vec3 ink=mix(vec3(.09,.12,.12),vec3(.73,.32,.16),smoothstep(.022,.19,tone));
+            texel.rgb=mix(ink,vec3(.98,.87,.67),smoothstep(.19,.56,tone));
+        }
+        else if (u_ScenePass)
         {
             float peak = max(texel.r, max(texel.g, texel.b));
             float chroma = peak - min(texel.r, min(texel.g, texel.b));

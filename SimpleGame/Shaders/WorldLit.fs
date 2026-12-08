@@ -24,8 +24,11 @@ uniform vec2 u_PostalLamps[3];
 out vec4 FragColor;
 void main()
 {
-    vec3 mist=u_Dream ? vec3(.075,.052,.108) : vec3(.024,.045,.063);
-    float fog=smoothstep(730.,1220.,length(v_Position.xz));
+    vec3 mist=u_Dream ? vec3(.087,.054,.092) : vec3(.028,.050,.049);
+    float distanceToCenter=length(v_Position.xz);
+    float fog=smoothstep(680.,1220.,distanceToCenter);
+    float lowMist=(1.-smoothstep(8.,95.,v_Position.y))*smoothstep(280.,900.,distanceToCenter);
+    fog+=lowMist*.18*(1.-fog);
     if(v_Ring.w<0.)
     {
         if(v_RingPoint.z<.99) discard;
@@ -64,6 +67,17 @@ void main()
         }
     }
     if(albedo.a*v_Color.a<u_AlphaCutoff) discard;
+    // The sender and geometry share camera-relative coordinates. Their difference
+    // anchors the rain sheen to the paving when the courier or camera moves.
+    float wet=0.;
+    if(!u_Dream && n.y>.75 && abs(v_Position.y)<6. && u_HasEnvironment)
+    {
+        vec2 street=v_Position.xz-u_PostalLamps[0];
+        float patch=sin(street.x*.031+street.y*.009)*sin(street.y*.046);
+        wet=smoothstep(-.30,.72,patch)*smoothstep(.75,.97,n.y);
+        roughness=mix(roughness,min(roughness,.20),wet*.82);
+        n=normalize(n+vec3(.028*wet*sin(street.y*.34-u_Clock*2.2),0.,0.));
+    }
     vec3 shadow=v_Shadow.xyz/v_Shadow.w*.5+.5;
     float blocked=0;
     if(u_ShadowsEnabled && all(greaterThanEqual(shadow,vec3(0))) && all(lessThanEqual(shadow,vec3(1))))
@@ -86,8 +100,9 @@ void main()
                                  +facing*sqrt(diffuse*diffuse*(1.0-a2)+a2));
     vec3 f0=mix(vec3(.04),base,u_Surface.y);
     vec3 fresnel=f0+(1.0-f0)*pow(1.0-clamp(dot(h,eye),0.0,1.0),5.0);
-    vec3 ambient=u_Dream ? vec3(.34,.27,.48):vec3(.15,.21,.30);
-    vec3 key=u_Dream ? vec3(1.0,.83,.68):vec3(.56,.63,.75);
+    vec3 ambient=u_Dream ? vec3(.37,.22,.39):vec3(.115,.185,.195);
+    vec3 key=u_Dream ? vec3(1.06,.69,.55):vec3(.89,.66,.46);
+    base*=1.-.18*wet;
     vec3 color=base*ambient*mix(.65,1.15,n.y*.5+.5);
     if(u_HasEnvironment)
     {
@@ -102,16 +117,33 @@ void main()
     }
     color+=key*diffuse*(1-blocked*.85)*((1.0-u_Surface.y)*(1.0-fresnel)*base+
                                        distribution*visibility*fresnel);
-    color+=base*max(v_Emission,0);
+    if(!u_Dream)
+    {
+        // Overcast sky at night: keep a cool silhouette on walls while leaving
+        // the street dark enough for the scattered postal lights to own the scene.
+        color*=mix(vec3(.33,.51,.59),vec3(.19,.28,.32),smoothstep(.55,.98,n.y));
+        float rim=1.-min(facing,1.);
+        color+=vec3(.024,.053,.064)*rim*rim*(1.-smoothstep(.42,.96,n.y));
+    }
+    color+=base*max(v_Emission,0)*(u_Dream ? 1. : 1.55);
     if(!u_Dream && length(v_Position.xz-u_PostalLamps[0])<860.)
     {
-        const vec3 lanterns[3]=vec3[](vec3(1.,.46,.13),vec3(.11,.55,.75),vec3(.58,.18,.88));
+        const vec3 lanterns[3]=vec3[](vec3(1.16,.34,.095),vec3(.12,.64,.59),vec3(.78,.25,.40));
         vec3 reflected=reflect(-eye,n);
         for(int i=0;i<3;++i)
         {
             vec3 ray=vec3(u_PostalLamps[i].x,66.,u_PostalLamps[i].y)-v_Position;
             float d2=dot(ray,ray);
             if(d2>=155.*155.) continue;
+            if(u_ShadowsEnabled)
+            {
+                // Integrate a compact fog glow only along the visible camera segment.
+                float closest=clamp(dot(ray,eye),0.,length(vec3(220,720,900)-v_Position));
+                vec3 offset=ray-eye*closest;
+                float glow=max(0.,1.-dot(offset,offset)/(42.*42.));
+                color+=lanterns[i]*glow*glow*.085*smoothstep(0.,24.,closest)
+                    *(1.-smoothstep(115.*115.,155.*155.,d2));
+            }
             float pool=max(0.,1.-d2/(155.*155.));
             float incidence=max(0.,dot(n,ray)*inversesqrt(max(d2,1.)));
             vec3 response=base+.045;
@@ -124,7 +156,7 @@ void main()
                 float coverage=along>0. ? 1.-smoothstep(0.,radius*radius,miss2) : 0.;
                 response+=f0*coverage*8.*(1.-smoothstep(.2,.65,roughness));
             }
-            color+=response*lanterns[i]*pool*pool*incidence;
+            color+=response*lanterns[i]*pool*pool*incidence*1.8;
         }
     }
     color=mix(color,mist,fog);

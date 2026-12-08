@@ -747,21 +747,22 @@ int main(int argc, char** argv)
         L"[MeshCache] " + std::wstring(renderer->meshCacheStatus.begin(), renderer->meshCacheStatus.end()) + L"\r\n");
     WriteLog(L"[Startup] Load character art.\r\n");
     sceneContext.heroineSprite = renderer->LoadSprite(directory / L"Assets" / L"heroine.png");
-    sceneContext.nightMailPanel = renderer->LoadSprite(directory / L"Assets" / L"night-mail-panel.png");
     const auto ui = directory / L"Assets" / L"UI";
+    const wchar_t* headlines[] = {L"배달되지 않은 편지", L"끝나지 않는 새벽", L"반송된 편지", L"동쪽 우편 상점",
+        L"야간 우편 신호", L"수신인 정정 장부", L"등가교환", L"남겨진 기억", L"사망의 책", L"두 이름의 복원",
+        L"배달 완료", L"전승", L"꿈의 문지기 격파", L"저장된 세계로 돌아갈까요?", L"이번 삶을 마칠까요?",
+        L"여행의 기록", L"주민 수첩"};
+    for (int i = 0; i < static_cast<int>(std::size(headlines)); ++i)
+        sceneContext.printedTitles.emplace(headlines[i], renderer->LoadSprite(ui /
+            (std::wstring(i < 10 ? L"press-0" : L"press-") + std::to_wstring(i) + L".png")));
+    sceneContext.counter = renderer->LoadSprite(ui / L"counter.png");
+    sceneContext.relay = renderer->LoadSprite(ui / L"relay.png");
     sceneContext.arrival = renderer->LoadSprite(ui / L"arrival.png");
     sceneContext.archive = renderer->LoadSprite(ui / L"archive.png");
-    sceneContext.console = renderer->LoadSprite(ui / L"console.png");
     sceneContext.signal = renderer->LoadSprite(ui / L"signal.png");
-    sceneContext.envelope = renderer->LoadSprite(ui / L"envelope.png");
     sceneContext.evade = renderer->LoadSprite(ui / L"evade.png");
     sceneContext.reticle = renderer->LoadSprite(ui / L"reticle.png");
     sceneContext.logbook = renderer->LoadSprite(ui / L"logbook.png");
-    sceneContext.radar = renderer->LoadSprite(ui / L"radar.png");
-    sceneContext.vitals = renderer->LoadSprite(ui / L"vitals.png");
-    sceneContext.threat = renderer->LoadSprite(ui / L"threat.png");
-    sceneContext.radio = renderer->LoadSprite(ui / L"radio.png");
-    sceneContext.postalShop = renderer->LoadSprite(ui / L"shop.png");
     sceneContext.memoryBook = renderer->LoadSprite(ui / L"book.png");
     WriteLog(L"[Startup] World uses cached 3D meshes; loading UI portraits only.\r\n");
     const wchar_t* residentFiles[] = {

@@ -394,7 +394,7 @@ void GameScene::Draw(float alpha)
     const bool worldVisible = (panel == Panel::None && !context.game.showSociety)
                               || panel == Panel::Citizen || panel == Panel::Echo;
     // The distant empty pixels match the fully fogged ground in WorldLit.fs, with no extra shadow or geometry.
-    const Color horizon = context.game.dream ? Color{.304f,.253f,.362f,1} : Color{.168f,.235f,.278f,1};
+    const Color horizon = context.game.dream ? Color{.329f,.258f,.338f,1} : Color{.184f,.248f,.246f,1};
     context.renderer->Begin(worldVisible ? horizon : Ink, worldVisible);
     if (worldVisible)
     {

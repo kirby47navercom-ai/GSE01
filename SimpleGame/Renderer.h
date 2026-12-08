@@ -36,6 +36,8 @@ struct Sprite
     int width = 0, height = 0;
 };
 
+enum class SpriteFinish { ColorImage, Letterpress };
+
 struct RenderStats
 {
     uint64_t gpuSampleFrame = 0;
@@ -128,7 +130,7 @@ public:
         float h,
         Color tint = {1, 1, 1, 1},
         bool flip = false,
-        float emission = 0);
+        float emission = 0, SpriteFinish finish = SpriteFinish::ColorImage);
     void Flush();
     void ImageQuad(const Sprite& sprite, Point a, Point b, Point c, Point d, Color tint);
     void SetOrigin(Point origin);

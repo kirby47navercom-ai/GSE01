@@ -48,29 +48,25 @@ using namespace SceneStyle;
 
 void UIStyle::Text(Renderer* r, float x, float y, const std::wstring& text, int size, Color color, int width)
 {
-    r->Text(x + 1, y + 1, text, Alpha(Background, color.a * .85f), size, width);
     r->Text(x, y, text, color, size, width);
 }
 
 void UIStyle::Meter(Renderer* r, float x, float y, float width, float ratio, Color color, float height)
 {
     const float fill = width * std::clamp(ratio, 0.f, 1.f);
-    r->Quad({x + 3, y}, {x + width, y}, {x + width - 3, y + height}, {x, y + height}, Alpha(Surface, .95f));
-    if (fill > 3)
-    {
-        r->Quad({x + 3, y}, {x + fill, y}, {x + fill - 3, y + height}, {x, y + height}, color);
-    }
-    r->Line({x, y + height + 2}, {x + width, y + height + 2}, 1, Rule);
+    r->Rect(x, y, width, height, Rule);
+    if (fill > 0) r->Rect(x, y, fill, height, color);
+    if (width > 100 && height >= 5)
+        for (int i = 1; i < 4; ++i) r->Rect(x + width*i/4, y, 2, height, Background);
 }
 
 void UIStyle::Nameplate(Renderer* r, Point anchor, const std::wstring& name, const std::wstring& detail)
 {
     const float x = std::clamp(anchor.x - 110, 16.f, 1044.f);
     const float y = std::clamp(anchor.y - 58, 16.f, 646.f);
-    r->Rect(x, y, 220, 58, Surface);
-    r->Rect(x, y, 3, 58, Success);
-    r->Line({x + 10, y + 30}, {x + 202, y + 30}, 1, Rule);
-    Text(r, x + 12, y + 5, name.size() > 10 ? name.substr(0, 9) + L"…" : name, 18, Paper, 196);
+    r->Rect(x, y, 220, 30, Paper);
+    r->Rect(x, y + 30, 220, 28, Background);
+    Text(r, x + 12, y + 3, name.size() > 10 ? name.substr(0, 9) + L"…" : name, 18, Background, 196);
     Text(r, x + 12, y + 33, detail, 16, Secondary, 196);
 }
 

@@ -60,13 +60,22 @@ if (!$map.Contains('game.dashDirection : game.player.facing') -or !$map.Contains
 {
     throw 'The player marker must rotate with movement and the active dash.'
 }
-foreach ($asset in @('arrival', 'console', 'archive', 'signal', 'envelope', 'evade', 'reticle', 'logbook'))
+foreach ($asset in @('arrival', 'counter', 'relay', 'archive', 'signal', 'evade', 'reticle', 'logbook'))
 {
     if (!(Test-Path -LiteralPath (Join-Path $root "SimpleGame/Assets/UI/$asset.png")) -or
         !$app.Contains(('L"{0}.png"' -f $asset)) -or !$ui.Contains("context.$asset"))
     {
         throw "Missing interface artwork or runtime binding: $asset"
     }
+}
+$headlines = [regex]::Match($app, '(?s)const wchar_t\* headlines\[\] = \{([^}]+)\}').Groups[1].Value
+$marks = [regex]::Matches($headlines, 'L"([^"]+)"')
+if ($marks.Count -lt 17) { throw 'Missing printed screen titles.' }
+for ($i = 0; $i -lt $marks.Count; ++$i)
+{
+    $file = 'SimpleGame/Assets/UI/press-{0:D2}.png' -f $i
+    if (!(Test-Path (Join-Path $root $file)) -or !$ui.Contains($marks[$i].Groups[1].Value))
+    { throw "Unbound printed title: $file" }
 }
 if ($hud -match 'Card\(r, 32, 32|Card\(r, 32, 588|Card\(r, 965, 554')
 {

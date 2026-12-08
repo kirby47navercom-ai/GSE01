@@ -7,9 +7,9 @@ struct SceneContext
     Game& game;
     Renderer* renderer = nullptr;
     Sprite heroineSprite;
-    Sprite nightMailPanel;
-    Sprite arrival, archive, console, signal, envelope, evade, reticle, logbook;
-    Sprite radar, vitals, threat, radio, postalShop, memoryBook;
+    std::map<std::wstring, Sprite> printedTitles;
+    Sprite counter, relay;
+    Sprite arrival, archive, signal, evade, reticle, logbook, memoryBook;
     Sprite nightmareSprite;
     std::array<Sprite, 4> residentSprites;
     std::array<Sprite, 2> buildingSprites;
@@ -38,10 +38,10 @@ namespace SceneStyle
 
 namespace UIStyle
 {
-    constexpr Color Paper{.94f, .97f, .95f, 1}, Secondary{.73f, .82f, .82f, 1};
-    constexpr Color Accent{.99f, .75f, .43f, 1}, Surface{.035f, .093f, .105f, .94f};
-    constexpr Color Background{.012f, .034f, .043f, .96f}, Rule{.34f, .59f, .59f, .55f};
-    constexpr Color Success{.56f, .77f, .72f, 1}, Danger{.96f, .48f, .47f, 1};
+    constexpr Color Paper{.99f,.92f,.78f,1}, Secondary{.83f,.79f,.69f,1};
+    constexpr Color Accent{1.f,.62f,.33f,1}, Surface{.095f,.106f,.10f,.97f};
+    constexpr Color Background{.052f,.059f,.057f,1}, Rule{.66f,.61f,.49f,.62f};
+    constexpr Color Success{.68f,.84f,.66f,1}, Danger{1.f,.43f,.32f,1};
     void Text(Renderer* renderer, float x, float y, const std::wstring& text, int size, Color color, int width);
     void Meter(Renderer* renderer, float x, float y, float width, float ratio, Color color, float height);
     void Nameplate(Renderer* renderer, Point anchor, const std::wstring& name, const std::wstring& detail);

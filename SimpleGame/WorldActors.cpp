@@ -128,7 +128,7 @@ void BuildingActor::Draw(SceneContext& c) const
     const uint32_t variant = CellHash(CellAt(p), c.game.seed + static_cast<uint32_t>(w));
     const Color metal{.12f, .18f, .22f, occludes ? .22f : 1.f};
     const Color neon =
-        Alpha((variant & 1) ? Color{.10f, .70f, .78f, 1, .65f} : Color{.68f, .22f, .49f, 1, .50f}, metal.a);
+        Alpha((variant & 1) ? Color{.18f, .74f, .68f, 1, 1.35f} : Color{.98f, .31f, .14f, 1, 1.55f}, metal.a);
     // Physical equipment stays on the roof; non-colliding holograms remain above walking height.
     for (float sign : {-1.f, 1.f})
     {

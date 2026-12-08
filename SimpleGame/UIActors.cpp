@@ -24,10 +24,9 @@ namespace
 
     void Card(Renderer* r, float x, float y, float w, float h)
     {
-        r->Rect(x, y, w, h, Surface);
-        r->Rect(x, y, w, 3, Rule);
-        r->Rect(x, y, 28, 3, Success);
-        r->Line({x, y + h}, {x + w, y + h}, 1, Rule);
+        r->Rect(x, y, w, h, Alpha(Background, .9f));
+        r->Rect(x, y, w, 2, Rule);
+        r->Rect(x, y+h-1, w, 1, Rule);
     }
 
     void Fade(Renderer* r, float x, float y, float w, float h, float alpha = .85f)
@@ -40,30 +39,24 @@ namespace
         }
     }
 
-    void HudPlate(Renderer* renderer, const Sprite& plate, float x, float y, float width, float height)
+    void HudPlate(Renderer* renderer, float x, float y, float width, float height)
     {
-        if (plate.texture)
-            renderer->Image(plate, x, y, width, height);
-        else
-            Fade(renderer, x, y, width, height);
+        renderer->Rect(x, y, width, height, Alpha(Background,.91f));
+        renderer->Rect(x, y, 5, height, Accent);
     }
 
     void Seal(Renderer* r, float x, float y, float size, Color color = Accent)
     {
-        r->Line({x, y - size}, {x, y + size}, 1, color);
-        r->Line({x - size, y}, {x + size, y}, 1, color);
-        r->Line({x, y - size * .65f}, {x + size * .4f, y}, 1, color);
-        r->Line({x + size * .4f, y}, {x, y + size * .65f}, 1, color);
-        r->Line({x, y + size * .65f}, {x - size * .4f, y}, 1, color);
-        r->Line({x - size * .4f, y}, {x, y - size * .65f}, 1, color);
+        r->Rect(x-size, y-size*.65f, size*2, size*1.3f, color);
+        const Color fold = color.r < .2f ? Paper : Background;
+        r->Line({x-size,y-size*.65f},{x,y+size*.12f},2,fold);
+        r->Line({x,y+size*.12f},{x+size,y-size*.65f},2,fold);
     }
 
     void Key(Renderer* r, float x, float y, const std::wstring& key, float width = 36)
     {
-        r->Rect(x, y + 2, width, 26, Rule);
-        r->Rect(x, y, width, 25, Background);
-        r->Rect(x, y, 2, 25, Success);
-        Text(r, x + 5, y - 1, key, r->ViewportWidth() <= 800 ? (key.size() > 2 && width < 50 ? 19 : 24) : 16, Paper, static_cast<int>(width - 7));
+        r->Rect(x, y, width, 25, Paper);
+        Text(r, x + 5, y - 1, key, r->ViewportWidth() <= 800 ? (key.size() > 2 && width < 50 ? 19 : 24) : 16, Background, static_cast<int>(width - 7));
     }
 
     void Command(Renderer* r,
@@ -75,11 +68,10 @@ namespace
         float width = 304,
         bool enabled = true)
     {
-        const Color ink = enabled ? Paper : Secondary;
-        const Color edge = enabled && primary ? Accent : Rule;
-        r->Rect(x, y, width, 52, Alpha(Surface, enabled ? .96f : .60f));
-        r->Rect(x, y, enabled && primary ? 4.f : 1.f, 52, edge);
-        r->Line({x, y + 52}, {x + width, y + 52}, 1, edge);
+        const bool selected = enabled && primary;
+        const Color ink = selected ? Background : enabled ? Paper : Secondary;
+        r->Rect(x, y, width, 52, selected ? Accent : Background);
+        r->Rect(x, y + 50, width, 2, selected ? Paper : Rule);
         Key(r, x + 14, y + 12, key, 76);
         Text(r, x + 104, y + 10, label, r->ViewportWidth() <= 800 ? 26 : 21, ink, static_cast<int>(width - 114));
     }
@@ -96,22 +88,36 @@ namespace
             return;
         }
         const float width = height * art.width / art.height;
-        r->Image(art, center - width / 2, bottom - height, width, height, {1, 1, 1, alpha});
+        r->Image(art, center - width / 2, bottom - height, width, height, {1, 1, 1, alpha},
+            false, 0, SpriteFinish::Letterpress);
     }
 
-    void Sheet(Renderer* r, const Sprite& backdrop, const std::wstring& title, const std::wstring& subtitle)
+    void Headline(SceneContext& context, const std::wstring& title, float x, float y, float w, float h)
     {
+        const auto it = context.printedTitles.find(title);
+        if (it == context.printedTitles.end() || !it->second.texture)
+        {
+            Text(context.renderer, x+8, y+8, title, 38, Background, static_cast<int>(w));
+            return;
+        }
+        const auto& mark = it->second;
+        const float scale = (std::min)(w / mark.width, h / mark.height);
+        context.renderer->Image(mark, x, y, mark.width*scale, mark.height*scale);
+    }
+
+    void Sheet(SceneContext& context, const Sprite& backdrop, const std::wstring& title, const std::wstring& subtitle,
+        bool openIllustration = false)
+    {
+        auto* r = context.renderer;
         r->Rect(0, 0, 1280, 720, Background);
-        if (backdrop.texture)
-            r->Image(backdrop, 0, 0, 1280, 720);
-        r->Rect(0, 0, 1280, 720, Alpha(Background, .64f));
-        r->Rect(0, 637, 1280, 83, Surface);
-        r->Rect(46, 84, 3, 71, Accent);
-        Text(r, 64, 78, title, 38);
-        Text(r, 66, 137, subtitle, 19, Secondary, 1140);
-        r->Line({64, 184}, {1216, 184}, 1, Rule);
-        r->Line({64, 184}, {176, 184}, 2, Accent);
-        r->Line({64, 640}, {1216, 640}, 1, Rule);
+        if (backdrop.texture) r->Image(backdrop, 0, 0, 1280, 720);
+        const float sheetWidth = openIllustration ? 798.f : 1280.f;
+        r->Rect(0, 0, sheetWidth, 168, Alpha(Paper,.96f));
+        Headline(context, title, 52, 12, 1150, 100);
+        Text(r, 66, 123, subtitle, 21, Background, 1120);
+        r->Rect(0, 168, sheetWidth, 552, Alpha(Background,.93f));
+        r->Rect(0, 642, 1280, 78, Background);
+        r->Rect(0, 168, sheetWidth, 4, Accent);
     }
 
     void Fact(Renderer* r, float x, float y, const std::wstring& label, const std::wstring& value)
@@ -139,15 +145,14 @@ namespace
 
     void Action(Renderer* r, const Sprite& icon, float x, const wchar_t* key, const std::wstring& label, float ready, Color state)
     {
-        constexpr float y = 636, width = 112;
-        r->Rect(x, y, width, 57, Surface);
+        constexpr float y = 646, width = 112;
         if (icon.texture)
-            Portrait(r, icon, x + 26, y + 28, 21, ready < 1 ? .55f : 1.f);
-        Key(r, x + 5, y + 27, key, 43);
-        Text(r, x + 50, y + 19, label, r->ViewportWidth() <= 800 && label.size() <= 2 ? 22 : 16, Paper, 62);
-        r->Rect(x, y + 55, width, 2, Rule);
+            Portrait(r, icon, x + 28, y + 3, 19, ready < 1 ? .55f : 1.f);
+        Key(r, x + 5, y + 7, key, 43);
+        Text(r, x + 53, y + 8, label, r->ViewportWidth() <= 800 && label.size() <= 2 ? 22 : 16, Paper, 59);
+        r->Rect(x, y + 41, width, 2, Rule);
         if (ready > 0)
-            r->Rect(x, y + 55, width * ready, 2, state);
+            r->Rect(x, y + 41, width * ready, 2, state);
     }
 }
 
@@ -372,17 +377,20 @@ void MinimapActor::Draw(SceneContext& context) const
     auto* r = context.renderer;
     // Existing actor origin is (0,-96).
     constexpr float cx = 1158, cy = 211, radius = 68;
-    r->Ellipse(cx, cy, radius, radius, Surface);
-    if (context.radar.texture)
-        r->Image(context.radar, cx - 75, cy - 75, 150, 150);
-    else
-        Circle(r, cx, cy, radius + 3, Rule);
-    r->Line({cx - 52, cy}, {cx + 52, cy}, 1, Alpha(Secondary, .16f));
-    r->Line({cx, cy - 52}, {cx, cy + 52}, 1, Alpha(Secondary, .16f));
+
+    // A north-up survey plate. The courier arrow turns inside a fixed street grid.
+    r->Rect(cx-radius-4, cy-radius-4, 2*radius+8, 2*radius+8, Background);
+    for (int i = -2; i <= 2; ++i)
+    {
+        const float offset = i * 24.f;
+        r->Line({cx+offset,cy-radius},{cx+offset,cy+radius},1,Alpha(Rule,.4f));
+        r->Line({cx-radius,cy+offset},{cx+radius,cy+offset},1,Alpha(Rule,.4f));
+    }
+    r->Rect(cx-radius-4, cy-radius-5, 2*radius+8, 3, Paper);
     const auto marker = [&](Vec pos, Color color, float size)
     {
         const Vec d = (pos - game.player.pos) * .10f;
-        if (Length(d) < radius - size - 5)
+        if (std::max(std::abs(d.x),std::abs(d.y)) < radius - size - 3)
         {
             r->Ellipse(cx + d.x, cy + d.y, size, size, color);
         }
@@ -511,7 +519,7 @@ void HUDActor::Draw(SceneContext& context) const
     const bool road = g.chapter.enabled && g.chapter.stage == LetterChapter::Stage::Road;
     const bool showRune = g.chapter.enabled && g.chapter.rune != LetterChapter::Rune::None;
     const float h = (route || replies) ? 218.f : road ? 179.f : showRune || !g.chapter.enabled ? 139.f : 105.f;
-    HudPlate(r, context.nightMailPanel, 18, 21, (route || replies) ? 620.f : 451.f, h);
+    HudPlate(r, 18, 21, (route || replies) ? 620.f : 451.f, h);
     Seal(r, 43, 47, 9);
     Text(r, 65, 34, g.chapter.stage >= LetterChapter::Stage::Replies ? L"02 · 수신인이 두 명인 편지" : g.chapter.enabled ? L"01 · 배달되지 않은 편지" : L"끝나지 않는 새벽", 17, Accent, 340);
     const std::wstring objective = g.chapter.enabled     ? g.ChapterObjective()
@@ -568,15 +576,13 @@ void HUDActor::Draw(SceneContext& context) const
             350);
     }
 
-    if (context.vitals.texture)
-        r->Image(context.vitals, 5, 569, 394, 144);
-    else
-        HudPlate(r, context.nightMailPanel, 18, 580, 374, 124);
+    r->Rect(18, 580, 349, 111, Background);
+    r->Rect(18, 580, 349, 43, Paper);
     const bool wounded = g.player.hp < g.player.maxHp * .35f;
     const Color vitality = wounded ? Danger : Success;
-    Seal(r, 44, 609, 10, g.chapter.enabled && g.chapter.hiddenMail ? Gold : Accent);
-    Text(r, 63, 595, L"계승자  Lv." + std::to_wstring(g.player.level), 18, Paper, 167);
-    Text(r, 224, 595, std::to_wstring(g.player.hp) + L" / " + std::to_wstring(g.player.maxHp), compact ? 26 : 19, vitality, 128);
+    Seal(r, 44, 603, 10, g.chapter.enabled && g.chapter.hiddenMail ? Gold : Background);
+    Text(r, 63, 590, L"계승자  Lv." + std::to_wstring(g.player.level), 18, Background, 156);
+    Text(r, 210, 583, std::to_wstring(g.player.hp) + L" / " + std::to_wstring(g.player.maxHp), 27, Background, 154);
     Meter(r, 42, 627, 303, static_cast<float>(g.player.hp) / g.player.maxHp, vitality, 8);
     const float xp = g.player.level == MaxLifeLevel
                          ? 1.f
@@ -586,35 +592,32 @@ void HUDActor::Draw(SceneContext& context) const
     Text(r, 224, 649, L"무기 +" + std::to_wstring(g.player.weaponRank), compact ? 22 : 17, Paper, 125);
 
     const float dashReady = 1.f - std::clamp(g.dashCooldown / 1.1f, 0.f, 1.f);
+    r->Rect(900, 620, 362, 75, Background);
     Action(r, context.evade, 906, L"Q", dashReady < 1 ? std::to_wstring(static_cast<int>(std::ceil(g.dashCooldown))) + L"초" : L"회피", dashReady, Success);
     Action(r, context.reticle, 1024, L"R", g.autoFire ? L"자동" : L"수동", 1, g.autoFire ? Success : Rule);
     Action(r, g.chapter.enabled ? context.logbook : context.signal, 1142, g.chapter.enabled ? L"TAB" : L"T", g.chapter.enabled ? L"기록" : L"꿈 전환", 1, Accent);
-    Text(r, 1142, 608, g.pkMode ? L"PK 활성" : L"ESC 메뉴", 16, g.pkMode ? Danger : Secondary, 112);
+    r->Rect(1142, 595, 120, 25, Background);
+    Text(r, 1150, 597, g.pkMode ? L"PK 활성" : L"ESC 메뉴", 16, g.pkMode ? Danger : Secondary, 106);
     if (g.bossAwake && g.boss.hp > 0)
     {
         // Ends before the minimap; no overlapping boss/status panels.
-        if (context.threat.texture)
-            r->Image(context.threat, 469, 15, 581, 94);
-        else
-            Fade(r, 477, 26, 540, 75);
+        HudPlate(r, 656, 26, 390, 72);
         Text(r,
-            600,
-            41,
+            674,
+            35,
             g.chapter.stage == LetterChapter::Stage::Twins ? (g.chapter.recovery > 0 ? L"쌍둥이자리 · 반격 기회" : g.chapter.stampStep == 1 ? L"첫 소인 · 벗어나기" : g.chapter.stampStep == 2 ? L"둘째 소인 · 다시 이동" : L"쌍둥이자리 · 두 소인") : g.chapter.enabled ? (g.chapter.recovery > 0 ? L"우편 문지기 · 반격 기회" : L"우편 문지기 · 방어 중")
                               : L"꿈의 문지기",
             22,
             Paper,
-            400);
-        Meter(r, 586, 76, 348, static_cast<float>(g.boss.hp) / BossMaxHp, Danger, 5);
+            358);
+        Meter(r, 674, 75, 348, static_cast<float>(g.boss.hp) / BossMaxHp, Danger, 5);
     }
     if (g.messageTime > 0)
     {
         const float top = 24 + h;
         const float opacity = std::clamp(g.messageTime, 0.f, 1.f);
-        if (context.radio.texture)
-            r->Image(context.radio, 17, top, 455, 144, {1, 1, 1, opacity});
-        else
-            Fade(r, 24, top + 18, 440, 112, opacity * .9f);
+        r->Rect(18, top+7, 420, 93, Alpha(Background, opacity*.93f));
+        r->Rect(18, top+7, 420, 2, Alpha(Rule,opacity));
         std::wstring toast = g.message;
         if (toast.size() > 64)
         {
@@ -622,7 +625,7 @@ void HUDActor::Draw(SceneContext& context) const
             if (end != std::wstring::npos)
                 toast = toast.substr(0, end) + L"…  TAB 기록";
         }
-        Text(r, 43, top + 32, toast, compact ? 21 : 18, Alpha(Paper, opacity), 350);
+        Text(r, 43, top + 17, toast, compact ? 21 : 18, Alpha(Paper, opacity), 350);
     }
     const auto prompt = g.Prompt();
     const bool interact = prompt.rfind(L"E ", 0) == 0;
@@ -631,7 +634,7 @@ void HUDActor::Draw(SceneContext& context) const
     {
         const bool both = interact && npc;
         const float y = both ? 593.f : 644.f;
-        HudPlate(r, context.nightMailPanel, 429, y, 468, both ? 109.f : 56.f);
+        HudPlate(r, 429, y, 468, both ? 109.f : 56.f);
         if (interact)
         {
             Key(r, 448, y + 13, L"E", 46);
@@ -684,23 +687,15 @@ void PanelActor::Draw(SceneContext& context) const
             r->Image(context.arrival, 0, 0, 1280, 720);
         else
             Portrait(r, context.heroineSprite, 996, 675, 552);
-        Fade(r, 0, 0, 740, 720, .65f);
-        Seal(r, 77, 75, 15);
-        Text(r, 112, 61, L"첫 번째 꿈 · 몽유 마을", 19, Accent, 590);
-        Text(r, 70, 155, g.chapter.enabled ? L"배달되지\n않은 편지" : L"끝나지 않는\n새벽", 64, Paper, 636);
-        Text(r, 76, 340, L"죽음은 기억을 남긴다.", 25, Secondary, 560);
-        r->Line({76, 409}, {474, 409}, 1, Rule);
-        Command(r, 76, 461, L"ENTER", L"여행 시작", true, 370);
-        Text(r,
-            76,
-            550,
-            g.chapter.enabled ? L"서쪽의 오르페에게 말을 걸어 편지를 받으세요."
-                              : L"보급 상자를 조사해 첫 여정을 준비하세요.",
-            20,
-            Paper,
-            590);
-        Text(r, 76, 589, L"WASD 이동 · E 조사 · Q 회피\nSPACE 사격 · R 자동/수동 전환", 22, Paper, 590);
-        Text(r, 76, 661, L"삶  " + std::to_wstring(g.player.id), 18, Accent, 340);
+        r->Rect(26, 32, 554, 354, Alpha(Paper,.95f));
+        const std::wstring title = g.chapter.enabled ? L"배달되지 않은 편지" : L"끝나지 않는 새벽";
+        Headline(context, title, 50, 83, 500, 275);
+        Text(r, 65, 49, L"몽유 마을   /   삶 " + std::to_wstring(g.player.id), 18, Background, 470);
+        r->Rect(26, 386, 554, 290, Background);
+        Text(r, 56, 412, g.chapter.enabled ? L"서쪽의 오르페에게서 편지를 받으세요."
+                                          : L"보급 상자를 조사해 첫 여정을 준비하세요.", 24, Paper, 490);
+        Command(r, 56, 487, L"ENTER", L"여행 시작", true, 465);
+        Text(r, 56, 569, L"WASD 이동 · E 조사 · Q 회피\nSPACE 사격 · R 자동/수동 전환", 21, Secondary, 480);
         return;
     }
 
@@ -708,17 +703,9 @@ void PanelActor::Draw(SceneContext& context) const
     {
         const bool citizen = g.panel == Panel::Citizen;
         r->Rect(0, 0, 1280, 720, {0, 0, 0, .22f});
-        // Cinematic lower wash replaces the floating document/card dialogue.
-        for (int i = 0; i < 12; ++i)
-        {
-            r->Rect(0, 350.f + i * 31.f, 1280, 31, Alpha(Background, .25f + i * .06f));
-        }
-        Portrait(r, citizen ? context.residentSprites[3] : context.heroineSprite, 210, 720, 470);
-        if (context.radio.texture)
-            r->Image(context.radio, 389, 351, 866, 223);
-        else
-            Fade(r, 403, 398, 877, 178, .9f);
-        Seal(r, 432, 418, 10);
+        r->Rect(0, 378, 1280, 342, Background);
+        Portrait(r, citizen ? context.residentSprites[3] : context.heroineSprite, 213, 720, 430);
+        r->Rect(401, 378, 879, 61, Paper);
         std::wstring speaker = citizen ? std::wstring(StoryCitizenName) : L"남겨진 기억";
         std::wstring dialogue = g.rescued ? L"네가 남긴 빛 덕분에 오늘도 버틸 수 있어."
                                           : L"기억 파편 두 개면, 이곳의 불을 다시 켤 수 있어.";
@@ -728,7 +715,7 @@ void PanelActor::Draw(SceneContext& context) const
             speaker = L"전승자 " + std::to_wstring(echo.memory.id) + L" · " + RoleName(echo.role);
             dialogue = g.EchoDialogue(echo);
         }
-        Text(r, 456, 402, speaker, 24, Accent, 716);
+        Text(r, 430, 390, speaker, 30, Background, 716);
         Text(r, 430, 452, dialogue, 22, Paper, 625);
         if (citizen)
         {
@@ -755,15 +742,12 @@ void PanelActor::Draw(SceneContext& context) const
     case Panel::LetterSignal:
     {
         const bool letter = g.panel == Panel::Letter, shop = g.panel == Panel::LetterShop;
-        Sheet(r,
-            context.console,
+        Sheet(context,
+            letter ? context.archive : shop ? context.counter : context.relay,
             letter ? L"반송된 편지"
             : shop ? L"동쪽 우편 상점"
                    : L"야간 우편 신호",
-            letter ? L"전달자 오르페 · 목적지 안개 서고" : L"경로는 이번 여정 동안 유지돼요.");
-        Card(r, 64, 222, 770, 285);
-        const Sprite& exhibit = letter ? context.envelope : shop ? context.postalShop : context.signal;
-        Portrait(r, exhibit, 1032, 540, shop ? 330.f : letter ? 218.f : 286.f);
+            letter ? L"전달자 오르페 · 목적지 안개 서고" : L"경로는 이번 여정 동안 유지돼요.", true);
         const std::wstring detail =
             letter ? g.ChapterLetter()
             : shop
@@ -786,16 +770,21 @@ void PanelActor::Draw(SceneContext& context) const
         break;
     }
     case Panel::Ledger:
-        Sheet(r, context.archive, L"수신인 정정 장부", L"기록을 대조하고 두 이름을 연결하세요.");
-        Text(r, 70, 230, g.ReplyPostmarks(), 24, Accent, 1080);
-        Text(r, 70, 290, L"빈집 사망 기록 · 형, 02:55.    회수한 우편 · 03:10, 두 번째 필체.", 22, Paper, 1100);
-        Command(r, 70, 370, L"1", L"사망 기록은 형 · 마지막 발신은 동생", true, 900);
-        Command(r, 70, 448, L"2", L"사망 기록은 동생 · 마지막 발신은 형", false, 900);
+        Sheet(context, context.archive, L"수신인 정정 장부", L"기록을 대조하고 두 이름을 연결하세요.");
+        Text(r, 70, 194, g.ReplyPostmarks(), 22, Accent, 1080);
+        r->Rect(68, 246, 534, 115, Paper);
+        r->Rect(624, 246, 584, 115, Paper);
+        Text(r, 84, 251, L"02:55", 42, Background, 185);
+        Text(r, 85, 312, L"빈집 사망 기록 · 형", 22, Background, 475);
+        Text(r, 640, 251, L"03:10", 42, Background, 185);
+        Text(r, 641, 312, L"회수한 우편 · 두 번째 필체", 22, Background, 510);
+        Command(r, 70, 394, L"1", L"사망 기록은 형 · 마지막 발신은 동생", true, 900);
+        Command(r, 70, 463, L"2", L"사망 기록은 동생 · 마지막 발신은 형", false, 900);
         if (g.message.find(L"기각:") == 0) Text(r, 70, 550, g.message, 22, Danger, 1110);
         Text(r, 70, 660, L"ESC  장부를 덮고 다시 조사", 18, Secondary);
         break;
     case Panel::Trade:
-        Sheet(r, context.console, L"등가교환", L"이번 삶에 적용되는 계약");
+        Sheet(context, context.counter, L"등가교환", L"이번 삶에 적용되는 계약");
         Card(r, 64, 222, 548, 318);
         Seal(r, 118, 262, 14);
         Text(r, 154, 248, L"힘의 계약", 27);
@@ -827,7 +816,7 @@ void PanelActor::Draw(SceneContext& context) const
 
     case Panel::Archive:
     {
-        Sheet(r, context.archive, L"남겨진 기억", L"전승과 선택의 기록");
+        Sheet(context, context.archive, L"남겨진 기억", L"전승과 선택의 기록");
         Text(r, 66, 210, L"전승된 삶", 21);
         for (int i = 0; i < 4; ++i)
         {
@@ -840,6 +829,7 @@ void PanelActor::Draw(SceneContext& context) const
             const Cell cell = CellAt(g.chapter.enabled ? e.memory.pos : e.pos);
             const float y = 250 + i * 82.f;
             Card(r, 64, y, 466, 70);
+            if (index == g.selectedEcho) r->Rect(64, y, 6, 70, Accent);
             Text(r,
                 82,
                 y + 10,
@@ -919,15 +909,11 @@ void PanelActor::Draw(SceneContext& context) const
         const bool death = g.panel == Panel::Death;
         if (g.chapter.enabled)
         {
-            Sheet(r,
+            Sheet(context,
                 death ? context.archive : context.arrival,
                 death ? L"사망의 책" : g.chapter.stage == LetterChapter::Stage::Closed ? L"두 이름의 복원" : L"배달 완료",
                 death ? L"당신의 마지막 순간이 한 권의 책으로 남았어요."
-                      : L"지워진 이름들이 서고의 장부에 다시 돌아왔어요.");
-            if (death && context.memoryBook.texture)
-                Portrait(r, context.memoryBook, 1005, 559, 305);
-            else
-                Portrait(r, context.heroineSprite, 1040, 623, 404, .85f);
+                      : L"지워진 이름들이 서고의 장부에 다시 돌아왔어요.", true);
             if (death && !g.echoes.empty())
             {
                 const auto& e = g.echoes.back();
@@ -952,6 +938,7 @@ void PanelActor::Draw(SceneContext& context) const
                 Text(r,
                     66,
                     270,
+                    death ? L"이번 삶에 남겨진 기록이 없어요." :
                     g.chapter.stage == LetterChapter::Stage::Closed ? L"죽은 형에게는 사망 기록을, 살아 있는 동생에게는 주소를 돌려줬어요.\n다음 우편은 두 사람의 이름을 혼동하지 않을 거예요." : L"되찾은 이름으로 답장이 두 통 왔어요.\n유리새벽과 월영 정원. 같은 사람이 두 곳에 살고 있을까요?",
                     24,
                     Paper,
@@ -961,14 +948,10 @@ void PanelActor::Draw(SceneContext& context) const
             Text(r, 66, 662, L"F5 저장 · 본편에서 TAB으로 기록 열기", 18, Secondary);
             break;
         }
-        Sheet(r,
+        Sheet(context,
             death ? context.archive : context.arrival,
             death ? L"전승" : L"꿈의 문지기 격파",
-            death ? L"당신의 마지막 순간을 기억하는 생명이 태어났다." : L"첫 번째 관문을 통과했다.");
-        if (death && context.memoryBook.texture)
-            Portrait(r, context.memoryBook, 1005, 559, 305);
-        else
-            Portrait(r, context.heroineSprite, 1040, 623, 404, .85f);
+            death ? L"당신의 마지막 순간을 기억하는 생명이 태어났다." : L"첫 번째 관문을 통과했다.", true);
         if (death && !g.echoes.empty())
         {
             const auto& e = g.echoes.back();
@@ -1004,8 +987,8 @@ void PanelActor::Draw(SceneContext& context) const
     case Panel::ConfirmLoad:
     {
         const bool load = g.panel == Panel::ConfirmLoad;
-        Sheet(r,
-            context.console,
+        Sheet(context,
+            load ? context.relay : context.archive,
             load ? L"저장된 세계로 돌아갈까요?" : L"이번 삶을 마칠까요?",
             load ? L"저장 이후의 진행은 마지막 저장 상태로 돌아갑니다."
                  : L"테스트용 사망입니다. 현재 행동·감정을 가진 NPC가 생성됩니다.");
@@ -1027,7 +1010,7 @@ void PanelActor::Draw(SceneContext& context) const
     case Panel::Pause:
     {
         const bool compact = r->ViewportWidth() <= 800;
-        Sheet(r, context.console, L"여행의 기록", L"일시정지");
+        Sheet(context, context.relay, L"여행의 기록", L"일시정지");
         Command(r, 64, 226, L"ENTER", L"계속하기", true, 376);
         Command(r, 64, 294, L"F5", L"진행 저장", false, 376);
         Command(r, 64, 362, L"F9", L"불러오기", false, 376);
@@ -1090,7 +1073,7 @@ void SocietyHUDActor::Draw(SceneContext& context) const
         return;
     }
     auto* r = context.renderer;
-    Sheet(r, context.archive, L"주민 수첩", L"가장 가까운 마을 · 시간 정지");
+    Sheet(context, context.archive, L"주민 수첩", L"가장 가까운 마을 · 시간 정지");
     const float columns[] = {80, 310, 530, 680, 810, 925, 1060};
     const float widths[] = {220, 210, 135, 110, 100, 115, 135};
     const wchar_t* labels[] = {L"주민", L"현재 목표", L"체력", L"자산", L"꿈결", L"깨달음", L"약탈 성향"};
@@ -1098,9 +1081,10 @@ void SocietyHUDActor::Draw(SceneContext& context) const
     const float compactColumns[] = {80, 448, 788, 1030};
     const float compactWidths[] = {350, 322, 218, 160};
     const int columnCount = compact ? 4 : 7;
+    r->Rect(64, 190, 1152, 44, Paper);
     for (int c = 0; c < columnCount; ++c)
     {
-        Text(r, compact ? compactColumns[c] : columns[c], 201, labels[c], compact ? 26 : 17, Secondary, 174);
+        Text(r, compact ? compactColumns[c] : columns[c], 197, labels[c], compact ? 26 : 19, Background, 174);
     }
     int village = VillageAt(g.player.pos);
     if (village < 0)
@@ -1123,10 +1107,10 @@ void SocietyHUDActor::Draw(SceneContext& context) const
     constexpr int pageSize = 12;
     const int pages = (std::max)(1, (static_cast<int>(population.size()) + pageSize - 1) / pageSize);
     const int page = (std::min)(g.societyPage, pages - 1);
-    Text(r, 940, 151, std::wstring(Villages()[village].name) + L" · " + std::to_wstring(population.size()) + L"명",
-        18, Accent, 250);
-    Text(r, 340, 146, L"[ / ] 페이지 " + std::to_wstring(page + 1) + L" / " + std::to_wstring(pages)
-                        + L" · 이름 옆 숫자는 자택 주소", compact ? 22 : 16, Secondary, 580);
+    Text(r, 930, 121, std::wstring(Villages()[village].name) + L" · " + std::to_wstring(population.size()) + L"명",
+        18, Background, 275);
+    Text(r, 392, 122, L"[ / ] 페이지 " + std::to_wstring(page + 1) + L" / " + std::to_wstring(pages)
+                        + L" · 이름 옆 숫자는 자택 주소", compact ? 22 : 16, Background, 520);
     for (int i = 0; i < pageSize && page * pageSize + i < static_cast<int>(population.size()); ++i)
     {
         const auto& npc = g.residents[population[page * pageSize + i]];

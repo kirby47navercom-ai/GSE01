@@ -871,13 +871,14 @@ const Sprite& Renderer::LoadSprite(const std::filesystem::path& file, bool trim,
     return sprites.emplace(key, result).first->second;
 }
 
-void Renderer::Image(const Sprite& sprite, float x, float y, float w, float h, Color tint, bool flip, float emission)
+void Renderer::Image(const Sprite& sprite, float x, float y, float w, float h, Color tint, bool flip, float emission,
+    SpriteFinish finish)
 {
     if (!sprite.texture || w <= 0 || h <= 0)
     {
         return;
     }
-    DrawTexture(sprite.texture, 2, x, y, w, h, tint, flip, emission);
+    DrawTexture(sprite.texture, finish == SpriteFinish::Letterpress ? 3 : 2, x, y, w, h, tint, flip, emission);
 }
 
 void Renderer::ImageQuad(const Sprite& sprite, Point a, Point b, Point c, Point d, Color tint)
