@@ -96,7 +96,7 @@ bool IsPristineChunk(const Chunk& chunk, uint32_t seed)
     {
         const auto& enemy = chunk.enemies[i];
         const auto& spawn = original.enemies[i];
-        if (enemy.hp != spawn.hp || enemy.pos.x != spawn.pos.x || enemy.pos.y != spawn.pos.y
+        if (enemy.rank || enemy.threat || enemy.hp != spawn.hp || enemy.pos.x != spawn.pos.x || enemy.pos.y != spawn.pos.y
             || enemy.respawn || enemy.cooldown || enemy.flash || enemy.windup || enemy.shieldFlash) return false;
     }
     return true;
@@ -233,7 +233,7 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
         return;
     }
     e.shieldFlash = 0;
-    e.hp = (std::max)(0, e.hp - damage);
+    e.hp = (std::max)(e.threat == 2 ? 1 : 0, e.hp - damage);
     e.flash = .15f;
     if (!e.hp)
     {
@@ -266,6 +266,8 @@ void Game::Hit(Enemy& e, int damage, bool playerCredit)
             WorldEvent(L"플레이어 꿈의 문지기 격파 / 레벨 1 완료", IncidentKind::Hunt, -1);
             return;
         }
+        e.rank = (std::min)(40, e.rank + 1);
+        e.threat = 0;
         e.respawn = 18.f;
         if (playerCredit)
         {
@@ -409,14 +411,17 @@ void Game::Update(float dt)
             auto& e = enemies[index];
             if (e.hp <= 0)
             {
-                if (!chapter.enabled && !InTown(e.pos))
+                if (!InTown(e.pos) && (!chapter.enabled || e.rank > 0))
                 {
                     tick(e.respawn);
                     if (e.respawn > 0) continue;
                     const Enemy spawn = GenerateChunk(cell, seed).enemies[index];
                     if (Length(spawn.pos - player.pos) > ShotRange + 60)
                     {
+                        const int rank = e.rank;
                         e = spawn;
+                        e.rank = rank;
+                        e.hp = e.FieldHealth();
                         e.cooldown = 1.f;
                     }
                 }
@@ -456,7 +461,7 @@ void Game::Update(float dt)
                     e.cooldown = 1.15f;
                     if (e.aimResident < 0 && !InTown(player.pos) && Length(player.pos - e.aim) < 76 && !EvadesHit())
                     {
-                        player.hp -= 18;
+                        player.hp -= e.FieldDamage();
                         invulnerable = .55f;
                         player.mood = player.hp <= 35 ? Mood::Fear : Mood::Anger;
                         if (player.hp <= 0)
@@ -470,7 +475,7 @@ void Game::Update(float dt)
                     {
                         auto& locked = residents[e.aimResident];
                         if (locked.body.hp > 0 && !InTown(locked.body.pos) && Length(locked.body.pos - e.aim) < 76)
-                            HurtResident(locked, 18);
+                            HurtResident(locked, e.FieldDamage());
                     }
                 }
             }

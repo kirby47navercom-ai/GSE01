@@ -127,7 +127,7 @@ bool Game::Save(const std::filesystem::path& file) const
     }
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "PROJECT13_SAVE " << (chapter.enabled ? 13 : 10) << '\n'
+    out << "PROJECT13_SAVE " << (chapter.enabled ? 15 : 14) << '\n'
         << seed << ' ' << hope << ' ' << dream << ' ' << secretFound << ' ' << rescued << ' ' << fought << ' '
         << exchanged << '\n';
     out << autoFire << ' ' << levelOneComplete << ' ' << bossAwake << ' ' << farmKills << ' ' << learnedDrops << ' '
@@ -220,6 +220,23 @@ bool Game::Save(const std::filesystem::path& file) const
         out << "PRECISION " << chapter.preciseRune << '\n';
         for (const auto& shot : projectiles) out << shot.pierces << ' ' << shot.passedTarget << '\n';
     }
+    out << "COUNCIL " << season << ' ' << councilTimer << ' ' << sovereignVillage << '\n';
+    for (int v = 0; v < VillageCount; ++v)
+    {
+        const auto& town = councils[v];
+        out << "TOWN " << town.vault << ' ' << town.research << ' ' << town.ballista << ' ' << town.siege;
+        for (int other = v + 1; other < VillageCount; ++other) out << ' ' << town.relations[other];
+        out << '\n';
+    }
+    for (const auto& npc : residents)
+        if (npc.weapon || npc.durability) out << "GEAR " << npc.id << ' ' << npc.weapon << ' ' << npc.durability << '\n';
+    for (const auto& [cell, chunk] : chunks)
+        for (size_t i = 0; i < chunk.enemies.size(); ++i)
+        {
+            const auto& e = chunk.enemies[i];
+            if (e.rank || e.threat)
+                out << "FIELD " << cell.first << ' ' << cell.second << ' ' << i << ' ' << e.rank << ' ' << e.threat << '\n';
+        }
     out << "END\n";
     out.flush();
     if (!out || out.tellp() > std::streamoff(16 * 1024 * 1024))
@@ -248,10 +265,12 @@ bool Game::Load(const std::filesystem::path& file)
         in.imbue(std::locale::classic());
         std::string magic;
         int version = 0;
-        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 13))
+        if (!(in >> magic >> version) || magic != "PROJECT13_SAVE" || (version < 2 || version > 15))
         {
             return false;
         }
+        const bool hasCouncil = version >= 14;
+        if (hasCouncil) version = version == 15 ? 13 : 10;
         Game next;
         next.chunks.clear();
         next.journal.clear();
@@ -290,7 +309,7 @@ bool Game::Load(const std::filesystem::path& file)
             c.flags = flags;
             for (auto& e : c.enemies)
             {
-                if (!(in >> e.pos.x >> e.pos.y >> e.hp >> e.respawn) || !ValidVec(e.pos) || e.hp < 0 || e.hp > 60
+                if (!(in >> e.pos.x >> e.pos.y >> e.hp >> e.respawn) || !ValidVec(e.pos) || e.hp < 0 || e.hp > (hasCouncil ? 8640 : 60)
                     || !std::isfinite(e.respawn) || e.respawn < 0 || e.respawn > 18
                     || (version >= 5 && next.Blocked(e.pos)))
                 {
@@ -571,7 +590,68 @@ bool Game::Load(const std::filesystem::path& file)
                     (shot.pierces && shot.passedTarget) || ((shot.pierces || shot.passedTarget) &&
                     next.chapter.rune != LetterChapter::Rune::Return)) return false;
         }
-        if (!(in >> magic) || magic != "END")
+        if (!(in >> magic)) return false;
+        if (hasCouncil)
+        {
+            if (magic != "COUNCIL" || !(in >> next.season >> next.councilTimer >> next.sovereignVillage)
+                || next.season < 0 || next.season > 1000000 || !std::isfinite(next.councilTimer)
+                || next.councilTimer < 0 || next.councilTimer > 60 || next.sovereignVillage < -1
+                || next.sovereignVillage >= VillageCount) return false;
+            for (int v = 0; v < VillageCount; ++v)
+            {
+                auto& t = next.councils[v];
+                if (!(in >> magic >> t.vault >> t.research >> t.ballista >> t.siege) || magic != "TOWN"
+                    || t.vault < 0 || t.vault > 1000000 || t.research < 0 || t.research > 12
+                    || t.ballista < 0 || t.ballista > 4 || t.siege < 0 || t.siege > 4) return false;
+                for (int j = v + 1; j < VillageCount; ++j)
+                {
+                    int& relation = t.relations[j];
+                    if (!(in >> relation) || relation < -1 || relation > 1) return false;
+                    next.councils[j].relations[v] = relation;
+                }
+            }
+            int sovereign = -1;
+            while (in >> magic && magic != "END")
+            {
+                if (magic == "GEAR")
+                {
+                    int id, weapon, durability;
+                    if (!(in >> id >> weapon >> durability) || id < 1 || id > ResidentCount ||
+                        weapon < 1 || weapon > 12 || durability < 1 || durability > 60) return false;
+                    auto& npc = next.residents[id - 1];
+                    if (npc.weapon) return false;
+                    npc.weapon = weapon;
+                    npc.durability = durability;
+                }
+                else if (magic == "FIELD")
+                {
+                    Cell cell;
+                    int slot, rank, threat;
+                    if (!(in >> cell.first >> cell.second >> slot >> rank >> threat) || slot < 0 || slot > 1
+                        || rank < 0 || rank > 40 || threat < 0 || threat > 2 || (!rank && !threat)) return false;
+                    auto it = next.chunks.find(cell);
+                    if (it == next.chunks.end()) return false;
+                    auto& e = it->second.enemies[slot];
+                    if (e.rank || e.threat || (threat && !e.hp)) return false;
+                    e.rank = rank;
+                    e.threat = threat;
+                    if (threat == 2)
+                    {
+                        if (sovereign >= 0 || next.sovereignVillage < 0 || slot != 1) return false;
+                        sovereign = next.sovereignVillage;
+                        Cell expected = Villages()[sovereign].cell;
+                        expected.first += 3;
+                        if (expected != cell) return false;
+                    }
+                }
+                else return false;
+            }
+            if (sovereign != next.sovereignVillage) return false;
+            for (const auto& entry : next.chunks)
+                for (const auto& e : entry.second.enemies)
+                    if (e.hp > e.FieldHealth()) return false;
+        }
+        if (!in || magic != "END")
         {
             return false;
         }

@@ -182,6 +182,8 @@ void Game::HurtResident(Resident& npc, int damage, Resident* attacker, bool byPl
     {
         return;
     }
+    if (season && npc.id - 1 == Leader(npc.villageId) && InTown(npc.body.pos))
+        damage = (std::max)(1, damage - 3 - councils[npc.villageId].research);
     npc.body.hp = (std::max)(0, npc.body.hp - damage);
     npc.body.flash = .2f;
     if (byPlayer)
@@ -256,7 +258,7 @@ void Game::UpdateResidents(float dt)
         return cells;
     }();
     // Tick only society hunting grounds, never every visited chunk each simulation frame.
-    if (!chapter.enabled)
+    if (!chapter.enabled || season > 0)
     {
         for (const Cell cell : huntingCells)
         {
@@ -269,13 +271,18 @@ void Game::UpdateResidents(float dt)
                     enemy.respawn = (std::max)(0.f, enemy.respawn - dt);
                     if (enemy.respawn == 0)
                     {
-                        enemy.hp = 60;
+                        enemy.hp = enemy.FieldHealth();
                     }
                 }
             }
         }
     }
     RebuildResidentCells();
+    std::array<int, VillageCount> guards;
+    guards.fill(-1);
+    for (int v = 0; v < VillageCount; ++v)
+        if (std::find(councils[v].relations.begin(), councils[v].relations.end(), -1) != councils[v].relations.end())
+            guards[v] = Leader(v);
     // Fixed population stays simulated even outside the visible chunk set.
     const auto updateCell = [&](Resident& npc, Cell before)
     {
@@ -330,6 +337,8 @@ void Game::UpdateResidents(float dt)
                 else
                 {
                     const int visited = npc.destination;
+                    if (visited != npc.villageId && npc.job == Vocation::Raider)
+                        RaidVault(npc, visited);
                     for (auto& listener : residents)
                     {
                         if (listener.id == npc.id || listener.body.hp <= 0 || VillageAt(listener.body.pos) != visited)
@@ -375,6 +384,11 @@ void Game::UpdateResidents(float dt)
                 npc.body.hp = (std::min)(npc.maxHp, npc.body.hp + 15);
                 npc.timer = 1;
             }
+        }
+        else if (guards[npc.villageId] == npc.id - 1 && npc.hostility <= 0)
+        {
+            npc.intent = Intent::Rest;
+            goal = VillageCenter(npc.villageId);
         }
         else if (npc.hostility > 0 && Length(player.pos - npc.body.pos) < 380)
         {
@@ -448,7 +462,8 @@ void Game::UpdateResidents(float dt)
                     goal = victim->body.pos;
                     if (Length(goal - npc.body.pos) < 65 && npc.timer <= 0 && ClearPath(npc.body.pos, goal))
                     {
-                        HurtResident(*victim, 18, &npc);
+                        HurtResident(*victim, 18 + npc.weapon * 2, &npc);
+                        npc.WearWeapon();
                         npc.body.hp = (std::max)(1, npc.body.hp - 5);
                         npc.timer = 1;
                     }
@@ -463,15 +478,17 @@ void Game::UpdateResidents(float dt)
                 const Cell cell = CellAt(goal);
                 // Chapter encounters are generated only by Nearby; background hunters
                 // must not add sandbox chunks that the v6 reader rejects.
-                if (!chapter.enabled && !chunks.count(cell))
+                if ((!chapter.enabled || season > 0) && !chunks.count(cell))
                 {
                     chunks.emplace(cell, GenerateChunk(cell, seed));
                 }
                 const auto hunting = chunks.find(cell);
                 if (hunting != chunks.end())
                 {
-                    for (auto& enemy : hunting->second.enemies)
+                    auto& pack = hunting->second.enemies;
+                    for (size_t slot = 0; slot < pack.size(); ++slot)
                     {
+                        auto& enemy = pack[pack[1].threat == 2 ? 1 - slot : slot];
                         if (enemy.hp <= 0)
                         {
                             continue;
@@ -479,15 +496,41 @@ void Game::UpdateResidents(float dt)
                         goal = enemy.pos;
                         if (Length(goal - npc.body.pos) < 170 && npc.timer <= 0 && ClearPath(npc.body.pos, goal))
                         {
-                            Hit(enemy, 20, false);
-                            npc.body.hp = (std::max)(1, npc.body.hp - 4);
+                            const auto& town = councils[npc.villageId];
+                            const int skill = (std::min)(30, npc.victories / 2);
+                            const int accuracy = (std::min)(100, 80 + skill + town.research * (npc.villageId == 1 ? 2 : 1));
+                            const int roll = CellHash({npc.id, static_cast<int>(societyTime * 2)}, seed) % 100;
+                            const bool landed = enemy.rank == 0 || roll < accuracy;
+                            if (landed)
+                                Hit(enemy, 20 + skill + npc.weapon * 3 + (npc.villageId == 0 ? town.research : 0), false);
+                            npc.WearWeapon();
                             npc.timer = .9f;
+                            if (landed && enemy.threat == 2 && enemy.hp == 1 && season >= 36 && npc.victories >= 15)
+                            {
+                                enemy.threat = 0;
+                                enemy.hp = 0;
+                                enemy.rank = (std::max)(1, enemy.rank);
+                                enemy.respawn = 18;
+                                sovereignVillage = -1;
+                                Notice(npc.name + L" 마왕 격퇴 · 동부 사냥터 해방");
+                                WorldEvent(message, IncidentKind::Hunt, npc.id, 0, npc.villageId);
+                                break;
+                            }
+                            else if (enemy.hp > 0 && (enemy.rank || enemy.threat))
+                                HurtResident(npc, enemy.FieldDamage() / 3);
+                            else npc.body.hp = (std::max)(1, npc.body.hp - 4);
                             if (enemy.hp == 0)
                             {
                                 npc.goods = (std::min)(100, npc.goods + 1);
                                 npc.maxHp = (std::min)(180, npc.maxHp + 2);
                                 npc.victories = (std::min)(1000000, npc.victories + 1);
-                                WorldEvent(npc.name + L" 사냥 성공 / 꿈결+1 최대체력+2",
+                                enemy.rank = (std::max)(enemy.rank, (std::min)(40, npc.victories / 3));
+                                if (npc.victories % 3 == 0)
+                                {
+                                    npc.weapon = (std::max)(npc.weapon, (std::min)(12, 1 + npc.victories / 4));
+                                    npc.durability = 12 + town.research * (npc.villageId == 3 ? 4 : 2);
+                                }
+                                WorldEvent(npc.name + (npc.victories % 3 == 0 ? L" 사냥 성공 · 무기 습득" : L" 사냥 성공 · 꿈결 획득"),
                                     IncidentKind::Hunt,
                                     npc.id,
                                     0,
@@ -515,7 +558,8 @@ void Game::UpdateResidents(float dt)
                 const int stolen = (std::min)(3, player.shards);
                 player.shards -= stolen;
                 npc.wealth = (std::min)(1000000, npc.wealth + stolen);
-                player.hp = (std::max)(0, player.hp - 12);
+                player.hp = (std::max)(0, player.hp - 12 - npc.weapon * 2);
+                npc.WearWeapon();
                 WorldEvent(npc.name + L" 플레이어 습격 / " + std::to_wstring(stolen) + L"파편 약탈",
                     IncidentKind::Violence,
                     npc.id,
@@ -529,6 +573,7 @@ void Game::UpdateResidents(float dt)
                 }
             }
         }
+        if (npc.body.hp <= 0) continue;
         MoveResident(npc, goal, dt);
         updateCell(npc, before);
     }
@@ -828,6 +873,65 @@ int RunDreamWorldTests()
         game.residents.back().wealth = 123;
         require(game.Save(file), "dream save");
         Game loaded;
+        {
+            Game realm(42);
+            realm.StartLetterChapter();
+            auto& chief = realm.residents[3];
+            chief.insight = 200;
+            realm.CouncilSession();
+            require(realm.Leader(0) == 3 && realm.councils[0].research == 1 && chief.weapon == 1 &&
+                realm.councils[0].vault == 3 * ResidentsPerVillage - 24 - 12, "elected leader spends resident tax");
+            auto& raider = realm.residents[1];
+            auto& treasury = realm.councils[1];
+            treasury.relations[0] = realm.councils[0].relations[1] = -1;
+            raider.body.pos = VillageCenter(1);
+            const int before = treasury.vault, purse = raider.wealth;
+            realm.RaidVault(raider, 1);
+            require(raider.wealth > purse && raider.wealth - purse == before - treasury.vault, "raid transfers vault funds");
+            treasury.relations[0] = realm.councils[0].relations[1] = 1;
+            const int peace = treasury.vault;
+            realm.RaidVault(raider, 1);
+            require(treasury.vault == peace, "treaty stops vault raid");
+            for (int expected : {1, -1})
+            {
+                const uint32_t roll = CellHash({realm.season + 1, 73}, realm.seed);
+                const int from = roll % VillageCount;
+                const int to = (from + 1 + (roll / VillageCount) % (VillageCount - 1)) % VillageCount;
+                realm.councils[from].relations[to] = realm.councils[to].relations[from] = -expected;
+                realm.CouncilSession();
+                require(realm.councils[from].relations[to] == expected && realm.councils[to].relations[from] == expected,
+                    "negotiated peace and treaty betrayal affect both villages");
+            }
+            while (realm.season < 24) realm.CouncilSession();
+            require(realm.sovereignVillage >= 0 && realm.chapter.stage == LetterChapter::Stage::Letter,
+                "world disaster arrives without any quest progress");
+            require(realm.Save(file) && loaded.Load(file) && loaded.season == 24 &&
+                loaded.sovereignVillage == realm.sovereignVillage && loaded.councils[1].vault == treasury.vault &&
+                loaded.residents[3].weapon == chief.weapon, "living world round trip");
+            const int afflicted = loaded.sovereignVillage;
+            Cell field = Villages()[afflicted].cell;
+            field.first += 3;
+            auto& sovereign = loaded.chunks.at(field).enemies[1];
+            auto hunter = std::find_if(loaded.residents.begin(), loaded.residents.end(), [&](const Resident& r)
+                { return r.villageId == afflicted && r.job == Vocation::Hunter && (r.id & 1)
+                    && r.id - 1 != loaded.Leader(afflicted); });
+            require(hunter != loaded.residents.end(), "calamity has local hunters");
+            hunter->body.pos = sovereign.pos;
+            hunter->destination = hunter->migrationSlot = -1;
+            hunter->goods = 0;
+            hunter->victories = 15;
+            hunter->timer = 0;
+            sovereign.hp = 1;
+            loaded.UpdateResidents(.01f);
+            require(sovereign.threat == 2 && sovereign.hp == 1, "early inhabitants cannot kill or repel sovereign");
+            loaded.season = 36;
+            hunter->timer = 0;
+            hunter->body.hp = hunter->maxHp;
+            loaded.UpdateResidents(.01f);
+            require(loaded.sovereignVillage == -1 && sovereign.hp == 0 && sovereign.respawn > 0 &&
+                hunter->victories == 15, "veteran repels sovereign without receiving kill credit");
+            require(game.Save(file), "restore legacy migration fixture");
+        }
         require(loaded.Load(file), "dream load");
         require(loaded.dreamEnding == 2 && loaded.pkMode && loaded.residents[3].insight == seeker.insight,
             "dream state round trip");
